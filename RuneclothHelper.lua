@@ -5,7 +5,7 @@
 --    rechnet Preis pro Stück, Craftzeit und erwarteten Gewinn aus.
 -- 3) Fenster mit Session-Einkäufen, Runecloth in Taschen/Briefkasten und
 --    Heavy Runecloth Bandages samt Gesamtwert.
---    Button "Alle Bandages verkaufen" für den offenen Händler.
+--    Buttons "Start crafting" (Erste Hilfe) und "Alle Bandages verkaufen" (Händler).
 
 local ADDON_NAME = ...
 local RUNECLOTH_ID = 14047
@@ -577,6 +577,113 @@ local function SellAllBandages()
     end)
 end
 
+-------------------------------------------------------------------------------
+-- Craften: alles Runecloth aus den Taschen zu Heavy Runecloth Bandages
+-- Unterstützt das alte Berufe-Fenster (DoTradeSkill) und das neue (C_TradeSkillUI).
+-------------------------------------------------------------------------------
+
+local FIRST_AID_SKILL_LINE = 129    -- Erste Hilfe
+local tradeOpen = false             -- Berufe-Fenster offen (TRADE_SKILL_SHOW/CLOSE)
+local crafting                      -- { target = Bandages, bei denen fertig ist } oder nil
+local craftBtn
+
+local function LinkItemID(link)
+    return type(link) == "string" and tonumber(link:match("item:(%d+)")) or nil
+end
+
+-- Wie viele Bandages das Runecloth in den Taschen ergibt
+local function CraftableFromBags()
+    return math.floor(ItemCount(RUNECLOTH_ID) / db.clothPerBandage)
+end
+
+-- Bandage-Rezept im offenen Berufe-Fenster suchen.
+-- Gibt eine Funktion zurück, die n Stück craftet, oder nil.
+local function FindBandageRecipe()
+    if not tradeOpen then return end
+    -- altes Berufe-Fenster
+    if GetNumTradeSkills and GetTradeSkillItemLink and DoTradeSkill then
+        for i = 1, (Safe(GetNumTradeSkills) or 0) do
+            if LinkItemID(Safe(GetTradeSkillItemLink, i)) == BANDAGE_ID then
+                return function(n) DoTradeSkill(i, n) end
+            end
+        end
+    end
+    -- neues Berufe-Fenster
+    local T = C_TradeSkillUI
+    if T and T.GetAllRecipeIDs and T.CraftRecipe then
+        for _, recipeID in ipairs(Safe(T.GetAllRecipeIDs) or {}) do
+            local out
+            if T.GetRecipeSchematic then
+                local s = Safe(T.GetRecipeSchematic, recipeID, false)
+                out = type(s) == "table" and s.outputItemID or nil
+            end
+            if not out and T.GetRecipeItemLink then
+                out = LinkItemID(Safe(T.GetRecipeItemLink, recipeID))
+            end
+            if out == BANDAGE_ID then
+                return function(n) T.CraftRecipe(recipeID, n) end
+            end
+        end
+    end
+end
+
+local function StopCrafting()
+    crafting = nil
+    if StopTradeSkillRepeat then Safe(StopTradeSkillRepeat) end
+    if C_TradeSkillUI and C_TradeSkillUI.StopRecipeRepeat then Safe(C_TradeSkillUI.StopRecipeRepeat) end
+    UpdateWindow()
+end
+
+local function StartCrafting()
+    if crafting then StopCrafting() return end
+    local n = CraftableFromBags()
+    if n < 1 then
+        Print("Zu wenig Runecloth in den Taschen (" .. db.clothPerBandage .. " pro Bandage).")
+        return
+    end
+    local craft = FindBandageRecipe()
+    if not craft then
+        -- Erst Erste Hilfe öffnen, der nächste Klick craftet
+        if C_TradeSkillUI and C_TradeSkillUI.OpenTradeSkill then
+            Safe(C_TradeSkillUI.OpenTradeSkill, FIRST_AID_SKILL_LINE)
+        end
+        C_Timer.After(1.5, function()
+            if FindBandageRecipe() then
+                Print("Erste Hilfe ist offen. Nochmal auf |cffffd100Start crafting|r klicken.")
+            else
+                Print("Bitte Erste Hilfe öffnen (Zauberbuch), dann nochmal auf |cffffd100Start crafting|r klicken.")
+            end
+        end)
+        return
+    end
+    local ok, err = pcall(craft, n)
+    if not ok then
+        Print("|cffff4040Craften fehlgeschlagen:|r " .. tostring(err))
+        return
+    end
+    crafting = { target = ItemCount(BANDAGE_ID) + n }
+    Print(string.format("Crafte %d Heavy Runecloth Bandages (ca. %s). Bewegen bricht ab.",
+        n, FormatTime(n * db.craftTime)))
+    UpdateWindow()
+end
+
+local function UpdateCraftButton()
+    if not craftBtn then return end
+    local n = CraftableFromBags()
+    if crafting then
+        local left = crafting.target - ItemCount(BANDAGE_ID)
+        if left <= 0 or n < 1 then
+            crafting = nil
+        else
+            craftBtn:SetText("Stopp (noch " .. left .. ")")
+            craftBtn:SetEnabled(true)
+            return
+        end
+    end
+    craftBtn:SetText(n > 0 and ("Start crafting (" .. n .. ")") or "Start crafting")
+    craftBtn:SetEnabled(n > 0)
+end
+
 local function CreateWindow()
     local f = CreateFrame("Frame", "RuneclothHelperFrame", UIParent,
         BackdropTemplateMixin and "BackdropTemplate" or nil)
@@ -681,6 +788,26 @@ local function CreateWindow()
     Row("bbags",  "In Taschen")
     Row("bprice", "Preis pro Stück")
     Row("bvalue", "Gesamtwert")
+    local cb = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
+    cb:SetSize(190, 22)
+    cb:SetPoint("TOP", 0, y - 4)
+    cb:SetScript("OnClick", StartCrafting)
+    cb:SetMotionScriptsWhileDisabled(true)
+    cb:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        if crafting then
+            GameTooltip:SetText("Craften abbrechen.")
+        else
+            GameTooltip:SetText("Craftet aus allem Runecloth in den Taschen Heavy Runecloth Bandages.")
+            if not FindBandageRecipe() then
+                GameTooltip:AddLine("Erste Hilfe ist nicht offen: der erste Klick öffnet sie, der zweite craftet.", 1, 0.82, 0, true)
+            end
+        end
+        GameTooltip:Show()
+    end)
+    cb:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    craftBtn = cb
+    y = y - 26
     local sell = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
     sell:SetSize(190, 22)
     sell:SetPoint("TOP", 0, y - 4)
@@ -760,6 +887,7 @@ UpdateWindow = function()
         rows.bvalue:SetText("?")
     end
     if sellBtn then sellBtn:SetEnabled(IsMerchantOpen() and bb > 0) end
+    UpdateCraftButton()
 
     -- Nach allem: alles Runecloth (Taschen + Briefkasten) zu Bandages, dann alle Bandages verkaufen
     if mailBusy then
@@ -985,6 +1113,14 @@ frame:RegisterEvent("MAIL_CLOSED")
 frame:RegisterEvent("MERCHANT_SHOW")
 frame:RegisterEvent("MERCHANT_CLOSED")
 frame:RegisterEvent("GET_ITEM_INFO_RECEIVED")
+-- Berufe-Events heißen nicht in jedem Client gleich: unbekannte einfach überspringen
+for _, ev in ipairs({ "TRADE_SKILL_SHOW", "TRADE_SKILL_CLOSE", "TRADE_SKILL_UPDATE",
+                      "TRADE_SKILL_LIST_UPDATE", "TRADE_SKILL_DATA_SOURCE_CHANGED" }) do
+    pcall(frame.RegisterEvent, frame, ev)
+end
+if not pcall(frame.RegisterUnitEvent, frame, "UNIT_SPELLCAST_INTERRUPTED", "player") then
+    pcall(frame.RegisterEvent, frame, "UNIT_SPELLCAST_INTERRUPTED")
+end
 frame:SetScript("OnEvent", function(_, event, arg1)
     if event == "ADDON_LOADED" then
         if arg1 == ADDON_NAME then
@@ -1027,6 +1163,14 @@ frame:SetScript("OnEvent", function(_, event, arg1)
         end
     elseif event == "BAG_UPDATE" and IsMailOpen() then
         MarkMailBusy()
+    elseif event == "TRADE_SKILL_CLOSE" then
+        tradeOpen = false
+        QueueUpdate()
+    elseif event:find("^TRADE_SKILL") then          -- SHOW / UPDATE / LIST_UPDATE / DATA_SOURCE_CHANGED
+        tradeOpen = true
+        QueueUpdate()
+    elseif event == "UNIT_SPELLCAST_INTERRUPTED" then
+        if arg1 == "player" and crafting then crafting = nil; QueueUpdate() end
     else                                             -- BAG_UPDATE, GET_ITEM_INFO_RECEIVED
         QueueUpdate()
     end

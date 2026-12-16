@@ -1,7 +1,7 @@
 # RuneclothHelper
 
-Ein kleines World-of-Warcraft-Addon für alle, die Runecloth im Auktionshaus kaufen und zu **Heavy Runecloth Bandages** verarbeiten.
-Es rechnet jeden Kauf sofort aus, zeigt in einem Fenster, wie viel Runecloth du gerade hast, und sagt dir, ob sich das Ganze lohnt.
+Ein kleines World-of-Warcraft-Addon für den ganzen Kreislauf: **Runecloth billig im Auktionshaus kaufen → zu Heavy Runecloth Bandages craften → beim Händler verkaufen.**
+Es markiert günstige Angebote, rechnet jeden Kauf sofort aus, zeigt in einem Fenster, wie viel Runecloth du gerade hast, und hat Buttons zum Craften und Verkaufen.
 
 Entwickelt für **WoW Forever** (Client 1.60.1, Interface `16001`).
 
@@ -36,7 +36,9 @@ Ein verschiebbares Fenster im klassischen WoW-Dialog-Stil:
 
 - **Session**: gekauft, ausgegeben, Ø-Preis pro Stück, Craftzeit, erwarteter Gewinn, dazu der Button „Session zurücksetzen“
 - **Runecloth**: in den Taschen, im Briefkasten, zusammen, Craftzeit für alles, Eingabefeld für die Kaufgrenze
-- **Heavy Runecloth Bandage**: Anzahl in den Taschen, Preis pro Stück, Gesamtwert, dazu der Button **„Alle Bandages verkaufen“**. Er verkauft alle Heavy Runecloth Bandages aus deinen Taschen an den offenen Händler und ist nur aktiv, solange ein Händler offen ist. Danach steht im Chat, wie viele verkauft wurden.
+- **Heavy Runecloth Bandage**: Anzahl in den Taschen, Preis pro Stück, Gesamtwert, dazu zwei Buttons:
+  - **„Start crafting (N)“** craftet aus allem Runecloth in den Taschen Bandages (N = wie viele möglich sind). Ist Erste Hilfe noch nicht offen, öffnet der erste Klick sie und der zweite startet. Während des Craftens wird daraus **„Stopp (noch X)“**; auch Bewegen bricht ab.
+  - **„Alle Bandages verkaufen“**. Er verkauft alle Heavy Runecloth Bandages aus deinen Taschen an den offenen Händler und ist nur aktiv, solange ein Händler offen ist. Danach steht im Chat, wie viele verkauft wurden.
 - **Nach allem**: was herauskommt, wenn du alles Runecloth (Taschen + Briefkasten) zu Bandages craftest und alle Bandages verkaufst
   - *Bandages gesamt*: vorhandene + craftbare, z. B. `120 (40 + 80)`
   - *Erlös*: Bandages gesamt × Bandage-Preis
