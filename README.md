@@ -43,7 +43,7 @@ Schließt du es, bleibt es zu, bis einer dieser Fälle wieder eintritt.
 - **Session**: gekauft, ausgegeben, Ø-Preis pro Stück, Craftzeit, erwarteter Gewinn, dazu der Button „Session zurücksetzen“
 - **Runecloth**: in den Taschen, im Briefkasten, zusammen, Craftzeit für alles, Eingabefeld für die Kaufgrenze
 - **Heavy Runecloth Bandage**: Anzahl in den Taschen, Preis pro Stück, Gesamtwert, dazu zwei Buttons:
-  - **„Start crafting (N)“** craftet aus allem Runecloth in den Taschen Bandages (N = wie viele möglich sind). Ist Erste Hilfe noch nicht offen, öffnet der erste Klick sie und der zweite startet. Während des Craftens zeigt er einen Countdown bis alles fertig ist, z. B. **„Crafting... 2min 15s“** (3 s pro Bandage). Bewegen bricht ab.
+  - **„Start crafting (N)“** craftet aus allem Runecloth in den Taschen Bandages (N = wie viele möglich sind). Ist Erste Hilfe noch nicht offen, öffnet der erste Klick sie und der zweite startet. Während des Craftens zeigt er einen Countdown bis alles fertig ist, z. B. **„Crafting... 2min 15s“** (3 s pro Bandage). Bewegen bricht ab. Hört das Craften aus irgendeinem Grund auf, merkt das Addon das nach ein paar Sekunden, schreibt in den Chat, wie viele fertig wurden, und der Button ist wieder bereit.
   - **„Alle Bandages verkaufen“**. Er verkauft alle Heavy Runecloth Bandages aus deinen Taschen an den offenen Händler und ist nur aktiv, solange ein Händler offen ist. Danach steht im Chat, wie viele verkauft wurden.
 - **Nach allem**: was herauskommt, wenn du alles Runecloth (Taschen + Briefkasten) zu Bandages craftest und alle Bandages verkaufst
   - *Bandages gesamt*: vorhandene + craftbare, z. B. `120 (40 + 80)`

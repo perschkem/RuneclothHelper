@@ -592,7 +592,7 @@ end
 
 local FIRST_AID_SKILL_LINE = 129    -- Erste Hilfe
 local tradeOpen = false             -- Berufe-Fenster offen (TRADE_SKILL_SHOW/CLOSE)
-local crafting                      -- { endTime = GetTime(), wann alles fertig ist } oder nil
+local crafting                      -- laufende Craft-Runde (siehe StartCrafting) oder nil
 local craftBtn
 
 local function LinkItemID(link)
@@ -640,6 +640,43 @@ local function SecondsPerBandage()
     return db.craftTime * db.clothPerBandage
 end
 
+local UpdateCraftButton
+
+-- Craft-Runde beenden. Nach kurzer Pause (Taschen aktualisieren sich verzögert)
+-- nachzählen und melden, falls nicht alles fertig wurde.
+local function EndCrafting()
+    local c = crafting
+    if not c then return end
+    crafting = nil
+    if c.ticker then c.ticker:Cancel() end
+    UpdateWindow()
+    C_Timer.After(1, function()
+        local made = ItemCount(BANDAGE_ID) - c.startCount
+        if made < c.total then
+            Print(string.format("|cffff4040Craften abgebrochen:|r %d von %d Bandages fertig.",
+                math.max(made, 0), c.total))
+        else
+            Print(string.format("Fertig: %d Heavy Runecloth Bandages gecraftet.", c.total))
+        end
+        UpdateWindow()
+    end)
+end
+
+-- Läuft das Craften noch? Wird jede halbe Sekunde geprüft, auch bei geschlossenem Fenster.
+-- Abgebrochen gilt, wenn kein Zauber läuft und seit über einem Craft (3 s + Puffer)
+-- keine neue Bandage angefangen wurde. Das erkennt jeden Abbruchgrund.
+local function CheckCrafting()
+    local c = crafting
+    if not c then return end
+    local casting = UnitCastingInfo and Safe(UnitCastingInfo, "player")
+    local idle = not casting and GetTime() - c.lastCast > SecondsPerBandage() + 1.5
+    if idle or CraftableFromBags() < 1 and not casting then
+        EndCrafting()
+    else
+        UpdateCraftButton()
+    end
+end
+
 local function StartCrafting()
     if crafting then return end
     local n = CraftableFromBags()
@@ -668,28 +705,29 @@ local function StartCrafting()
         return
     end
     local duration = n * SecondsPerBandage()
-    crafting = { endTime = GetTime() + duration }
+    crafting = {
+        endTime    = GetTime() + duration,
+        lastCast   = GetTime(),                 -- Zeit des letzten Craft-Starts
+        startCount = ItemCount(BANDAGE_ID),
+        total      = n,
+    }
+    crafting.ticker = C_Timer.NewTicker(0.5, CheckCrafting)
     Print(string.format("Crafte %d Heavy Runecloth Bandages (ca. %s). Bewegen bricht ab.",
         n, FormatTime(duration)))
     UpdateWindow()
 end
 
-local function UpdateCraftButton()
+UpdateCraftButton = function()
     if not craftBtn then return end
-    local n = CraftableFromBags()
     if crafting then
+        -- Countdown läuft gleichmäßig runter; ob noch gecraftet wird, prüft CheckCrafting.
+        -- Ist er etwas zu früh bei 0, steht "fast fertig" da.
         local left = math.ceil(crafting.endTime - GetTime())
-        -- Countdown läuft gleichmäßig runter. Ist er etwas zu früh bei 0, aber es wird
-        -- noch gecraftet, bleibt "fast fertig" stehen statt zurückzuspringen.
-        local stillCasting = crafting.lastCast and GetTime() - crafting.lastCast < SecondsPerBandage() + 1.5
-        if n < 1 or (left <= 0 and not stillCasting) then
-            crafting = nil
-        else
-            craftBtn:SetText(left > 0 and ("Crafting... " .. FormatTime(left)) or "Crafting... fast fertig")
-            craftBtn:SetEnabled(false)
-            return
-        end
+        craftBtn:SetText(left > 0 and ("Crafting... " .. FormatTime(left)) or "Crafting... fast fertig")
+        craftBtn:SetEnabled(false)
+        return
     end
+    local n = CraftableFromBags()
     craftBtn:SetText(n > 0 and ("Start crafting (" .. n .. ")") or "Start crafting")
     craftBtn:SetEnabled(n > 0)
 end
@@ -817,13 +855,6 @@ local function CreateWindow()
         GameTooltip:Show()
     end)
     cb:SetScript("OnLeave", function() GameTooltip:Hide() end)
-    local tick = 0
-    cb:SetScript("OnUpdate", function(_, elapsed)       -- Countdown jede halbe Sekunde
-        tick = tick + elapsed
-        if tick < 0.5 then return end
-        tick = 0
-        if crafting then UpdateCraftButton() end
-    end)
     craftBtn = cb
     y = y - 26
     local sell = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
@@ -1208,7 +1239,7 @@ frame:SetScript("OnEvent", function(_, event, arg1, arg2, arg3)
             if crafting then crafting.lastCast = GetTime() end
         end
     elseif event == "UNIT_SPELLCAST_INTERRUPTED" then
-        if arg1 == "player" and crafting then crafting = nil; QueueUpdate() end
+        if arg1 == "player" and crafting and IsBandageCraft(arg3) then EndCrafting() end
     else                                             -- BAG_UPDATE, GET_ITEM_INFO_RECEIVED
         QueueUpdate()
     end
