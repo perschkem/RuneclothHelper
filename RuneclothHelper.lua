@@ -344,7 +344,7 @@ end
 -- deren sichtbare Zeilen anhand ihrer Daten geprüft.
 -------------------------------------------------------------------------------
 
-local modernMarks = setmetatable({}, { __mode = "k" })
+local modernMarks = setmetatable({}, { __mode = "k" })   -- row -> { tex, text }
 local scrollBoxes = {}
 
 local function FindScrollBoxes(frame, out, depth)
@@ -378,24 +378,42 @@ local function RowUnitPrice(data)
     if data.minPrice and data.minPrice > 0 then return data.minPrice end
 end
 
-local function SetModernMark(row, show)
-    local tex = modernMarks[row]
-    if not tex then
-        if not show then return end
-        tex = row:CreateTexture(nil, "OVERLAY")
-        tex:SetAllPoints(row)
-        tex:SetColorTexture(0, 1, 0, 0.25)
-        modernMarks[row] = tex
+-- Grüne Markierung + g/h-Text pro Zeile (Zeilen werden beim Scrollen wiederverwendet)
+local function GetRowDeco(row)
+    local d = modernMarks[row]
+    if not d then
+        d = {}
+        d.tex = row:CreateTexture(nil, "OVERLAY")
+        d.tex:SetAllPoints(row)
+        d.tex:SetColorTexture(0, 1, 0, 0.25)
+        d.text = row:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+        d.text:SetPoint("LEFT", row, "CENTER", 10, 0)       -- zwischen Preis und Menge
+        modernMarks[row] = d
     end
-    tex:SetShown(show and true or false)
+    return d
+end
+
+-- Gold pro Stunde Craften, wenn man zu diesem Preis pro Stück kauft
+local function GoldPerHour(unit)
+    return (db.sellPrice - unit) / db.craftTime * 3600 / 10000
 end
 
 local function UpdateModern()
     for _, sb in ipairs(scrollBoxes) do
         if sb:IsVisible() then
             for _, row in ipairs(Safe(sb.GetFrames, sb) or {}) do
-                local unit = RowUnitPrice(RowData(row))
-                SetModernMark(row, unit and unit < db.maxPrice and row:IsShown())
+                local unit = row:IsShown() and RowUnitPrice(RowData(row))
+                local d = modernMarks[row]
+                if unit then
+                    d = d or GetRowDeco(row)
+                    d.tex:SetShown(unit < db.maxPrice)
+                    local gph = GoldPerHour(unit)
+                    d.text:SetText(string.format("%s%+.1fg/h|r", gph >= 0 and "|cff00ff00" or "|cffff6060", gph))
+                    d.text:Show()
+                elseif d then
+                    d.tex:Hide()
+                    d.text:Hide()
+                end
             end
         end
     end

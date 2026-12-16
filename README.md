@@ -49,6 +49,7 @@ Während du die Post leerst, steht im Fenster „öffne Post…“, bis sich nic
 Runecloth-Angebote, deren Preis pro Stück unter deiner Grenze liegt (Standard: 5s), werden grün hinterlegt.
 
 - **Neues Auktionshaus** (WoW Forever): Das Addon durchsucht alle Listen im AH-Fenster und prüft die Daten jeder sichtbaren Zeile. Das gilt für die Suchergebnisse, die Kaufliste und auch für die Listen von **Auctionator**, sofern sie im AH-Fenster liegen.
+- **g/h pro Zeile:** Jede Runecloth-Zeile zeigt außerdem, wie viel Gold pro Stunde Craften du verdienst, wenn du zu diesem Preis kaufst: (Wert pro Stück − Preis) ÷ Craftzeit × 3600. Grün heißt Gewinn, rot Verlust. Bei 5s Wert und 1,5 s Craftzeit sind das für 4s 77c etwa `+5.5g/h`.
 - **Klassisches Auktionshaus** (Browse-Tab): wird ebenfalls unterstützt. Dort steht zusätzlich der Preis pro Stück unter dem Namen.
 
 ### Ein-Klick-Kaufbutton
