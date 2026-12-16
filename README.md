@@ -36,7 +36,7 @@ Ein verschiebbares Fenster im klassischen WoW-Dialog-Stil:
 
 - **Session**: gekauft, ausgegeben, Ø-Preis pro Stück, Craftzeit, erwarteter Gewinn, dazu der Button „Session zurücksetzen“
 - **Runecloth**: in den Taschen, im Briefkasten, zusammen, Craftzeit für alles
-- **Heavy Runecloth Bandage**: Anzahl in den Taschen, Preis pro Stück, Gesamtwert
+- **Heavy Runecloth Bandage**: Anzahl in den Taschen, Preis pro Stück, Gesamtwert, dazu der Button **„Alle Bandages verkaufen“**. Er verkauft alle Heavy Runecloth Bandages aus deinen Taschen an den offenen Händler und ist nur aktiv, solange ein Händler offen ist. Danach steht im Chat, wie viele verkauft wurden.
 - **Nach allem**: was herauskommt, wenn du alles Runecloth (Taschen + Briefkasten) zu Bandages craftest und alle Bandages verkaufst
   - *Bandages gesamt*: vorhandene + craftbare, z. B. `120 (40 + 80)`
   - *Erlös*: Bandages gesamt × Bandage-Preis
@@ -46,30 +46,23 @@ Der Briefkasten kann nur gelesen werden, solange er offen ist. Das Addon merkt s
 Während du die Post leerst, steht im Fenster „öffne Post…“, bis sich nichts mehr ändert. So springen die Zahlen nicht hin und her.
 
 ### Markierung im Auktionshaus
-Runecloth-Angebote, deren Preis pro Stück unter deiner Grenze liegt (Standard: 5s), werden grün hinterlegt.
+Runecloth-Angebote, deren Preis pro Stück innerhalb deiner **Kaufgrenze** liegt (Standard: **4s 75c**), werden grün hinterlegt.
 
 - **Neues Auktionshaus** (WoW Forever): Das Addon durchsucht alle Listen im AH-Fenster und prüft die Daten jeder sichtbaren Zeile. Das gilt für die Suchergebnisse, die Kaufliste und auch für die Listen von **Auctionator**, sofern sie im AH-Fenster liegen.
 - **g/h pro Zeile:** Jede Runecloth-Zeile zeigt außerdem, wie viel Gold pro Stunde Craften du verdienst, wenn du zu diesem Preis kaufst: (Wert pro Stück − Preis) ÷ Craftzeit × 3600. Grün heißt Gewinn, rot Verlust. Bei 5s Wert und 1,5 s Craftzeit sind das für 4s 77c etwa `+5.5g/h`.
 - **Klassisches Auktionshaus** (Browse-Tab): wird ebenfalls unterstützt. Dort steht zusätzlich der Preis pro Stück unter dem Namen.
 
-### Ein-Klick-Kaufbutton
-Über dem Auktionshaus-Fenster (rechts oben) erscheint ein Button. Er kauft Runecloth bis zu deiner **Kaufgrenze** (Standard: **4s 75c**).
-WoW erlaubt Suchen und Kaufen nur nach einem echten Klick oder Tastendruck. Deshalb macht jeder Klick genau einen Schritt:
+### Such-Button und Kaufgrenze
+Über dem Auktionshaus-Fenster (rechts oben) erscheint ein Button mit dem Eingabefeld *Kaufgrenze (Silber)* daneben (Standard: **4s 75c**).
 
-| Button zeigt | Klick macht |
-|---|---|
-| `Runecloth suchen (bis 4s 75c)` | sucht Runecloth im AH |
-| `Kaufen: 86x für 4g 3s` | fragt den aktuellen Preis für alle Angebote bis zur Grenze an, soweit dein Gold reicht |
-| `Bestätigen: 86x à 4s 69c = 4g 3s` | kauft |
-| `Weg - neu suchen` / `Teils weg - neu suchen` | Angebote waren schon weg oder der Schnitt liegt jetzt über der Grenze, nächster Klick sucht neu |
+- **Klick auf den Button** sucht Runecloth im AH. Danach zeigt er, wie viel du bis zur Kaufgrenze bekommst, soweit dein Gold reicht, z. B. `19x bis 4s 75c für 90s 25c - neu suchen`. Der nächste Klick sucht wieder neu.
+- **Kaufen:** In der Preisliste rechts auf die **letzte grüne Zeile** klicken. Blizzard trägt die Menge bis dahin selbst ein. Dann Blizzards **Buy** klicken.
+- **Kaufgrenze einstellen:** Wert ins Feld eintragen, z. B. `4.75` oder `4,5`, und mit Enter bestätigen. Esc verwirft die Eingabe. Die Grenze wird gespeichert und gilt sofort.
+- **Tastenbelegung:** *Optionen → Tastenbelegung → AddOns → RuneclothHelper → „Runecloth suchen“.*
 
-**Kaufgrenze einstellen:** Links neben dem Button steht das Feld *Kaufgrenze (Silber)*. Wert eintragen, z. B. `4.75` oder `4,5`, und mit Enter bestätigen. Esc verwirft die Eingabe. Die Grenze wird gespeichert und gilt sofort.
+Eigene Auktionen zählen nicht mit. Suchst du Runecloth über das normale AH oder Auctionator, übernimmt der Button die Ergebnisse direkt.
 
-Eigene Auktionen werden nicht mitgekauft. Suchst du Runecloth über das normale AH oder Auctionator, übernimmt der Button die Ergebnisse direkt.
-
-**Tastenbelegung:** *Optionen → Tastenbelegung → AddOns → RuneclothHelper → „Runecloth kaufen (nächster Schritt)“.* Dann reicht eine Taste für alle Schritte.
-
-> Ein Addon, das selbstständig sucht oder kauft, blockiert WoW. Mit externen Klick-Programmen nachzuhelfen verstößt gegen die Nutzungsbedingungen. Darum braucht jeder Schritt deinen Klick oder Tastendruck.
+> **Warum kauft der Button nicht selbst?** In WoW Forever ist Kaufen (`StartCommoditiesPurchase`) für Addons gesperrt, auch nach deinem eigenen Klick. Das Spiel meldet dann „Interface action failed because of an AddOn“. Gekauft wird darum immer über Blizzards eigenen Buy-Button. Mit externen Klick-Programmen nachzuhelfen verstößt gegen die Nutzungsbedingungen.
 
 Wenn etwas nicht markiert wird, hilft `/rch ah` bei offenem AH. Der Befehl zeigt, welche Listen gefunden wurden und welche Daten in ihren Zeilen stecken.
 
@@ -97,8 +90,7 @@ Wenn etwas nicht markiert wird, hilft `/rch ah` bei offenem AH. Der Befehl zeigt
 |---|---|
 | `/rch` | Fenster ein-/ausblenden |
 | `/rch hilfe` | alle Befehle mit aktuellen Einstellungen anzeigen |
-| `/rch grenze 4.5` | AH-Markierung unter diesem Preis pro Stück (in Silber) |
-| `/rch kaufgrenze 4.75` | Kaufbutton kauft bis zu diesem Preis pro Stück (in Silber) |
+| `/rch grenze 4.75` | Kaufgrenze in Silber: bis hier wird im AH grün markiert, der Such-Button rechnet damit (`/rch kaufgrenze` geht auch) |
 | `/rch wert 5` | Wert pro Runecloth für die Gewinnberechnung (in Silber) |
 | `/rch zeit 1.5` | Craftzeit pro Stück in Sekunden |
 | `/rch verband 12` | Wert einer Heavy Runecloth Bandage (in Silber) |
