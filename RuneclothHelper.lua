@@ -506,7 +506,8 @@ local function CreateBuyButton()
     if buyBtn or not AuctionHouseFrame then return end
     local b = CreateFrame("Button", "RuneclothHelperBuyButton", AuctionHouseFrame, "UIPanelButtonTemplate")
     b:SetSize(280, 26)
-    b:SetPoint("TOPRIGHT", AuctionHouseFrame, "BOTTOMRIGHT", 0, -2)
+    -- Über dem AH-Fenster, rechts: unten hängen die Tabs von Auctionator/TSM/OFA
+    b:SetPoint("BOTTOMRIGHT", AuctionHouseFrame, "TOPRIGHT", 0, 4)
     b:RegisterForClicks("AnyUp", "AnyDown")
     b:SetScript("OnClick", function(_, _, down)
         if down == false or down == nil then OnBuyClick() end   -- Mausklick: beim Loslassen

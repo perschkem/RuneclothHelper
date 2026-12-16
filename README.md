@@ -52,7 +52,7 @@ Runecloth-Angebote, deren Preis pro Stück unter deiner Grenze liegt (Standard: 
 - **Klassisches Auktionshaus** (Browse-Tab): wird ebenfalls unterstützt. Dort steht zusätzlich der Preis pro Stück unter dem Namen.
 
 ### Ein-Klick-Kaufbutton
-Unter dem Auktionshaus-Fenster erscheint ein Button. Er kauft Runecloth bis zu deiner **Kaufgrenze** (Standard: **4s 75c**).
+Über dem Auktionshaus-Fenster (rechts oben) erscheint ein Button. Er kauft Runecloth bis zu deiner **Kaufgrenze** (Standard: **4s 75c**).
 WoW erlaubt Suchen und Kaufen nur nach einem echten Klick oder Tastendruck. Deshalb macht jeder Klick genau einen Schritt:
 
 | Button zeigt | Klick macht |
