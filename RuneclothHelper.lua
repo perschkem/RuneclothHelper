@@ -357,6 +357,15 @@ local function FindScrollBoxes(frame, out, depth)
     end
 end
 
+-- Daten einer Listenzeile. Blizzards AH-Listen speichern im ScrollBox oft nur eine
+-- Nummer (Index); die eigentlichen Daten stehen dann in row.rowData.
+local function RowData(row)
+    if type(row.rowData) == "table" then return row.rowData end
+    local data = row.GetElementData and Safe(row.GetElementData, row)
+    if type(data) == "table" then return data end
+    return nil
+end
+
 -- Preis pro Stück, wenn die Zeile Runecloth ist, sonst nil
 local function RowUnitPrice(data)
     if type(data) ~= "table" then return end
@@ -385,8 +394,7 @@ local function UpdateModern()
     for _, sb in ipairs(scrollBoxes) do
         if sb:IsVisible() then
             for _, row in ipairs(Safe(sb.GetFrames, sb) or {}) do
-                local data = row.GetElementData and Safe(row.GetElementData, row)
-                local unit = RowUnitPrice(data)
+                local unit = RowUnitPrice(RowData(row))
                 SetModernMark(row, unit and unit < db.maxPrice and row:IsShown())
             end
         end
@@ -925,7 +933,7 @@ SlashCmdList.RUNECLOTHHELPER = function(input)
                 if sb:IsVisible() then
                     say("|cffffd100Liste:|r " .. tostring((sb.GetDebugName and sb:GetDebugName()) or "?"))
                     local row = (Safe(sb.GetFrames, sb) or {})[1]
-                    local data = row and row.GetElementData and Safe(row.GetElementData, row)
+                    local data = row and RowData(row)
                     if type(data) == "table" then
                         for k, v in pairs(data) do
                             local vs = tostring(v)
