@@ -592,7 +592,7 @@ end
 
 local FIRST_AID_SKILL_LINE = 129    -- Erste Hilfe
 local tradeOpen = false             -- Berufe-Fenster offen (TRADE_SKILL_SHOW/CLOSE)
-local crafting                      -- { target = Bandages, bei denen fertig ist } oder nil
+local crafting                      -- { endTime = GetTime(), wann alles fertig ist } oder nil
 local craftBtn
 
 local function LinkItemID(link)
@@ -635,15 +635,13 @@ local function FindBandageRecipe()
     end
 end
 
-local function StopCrafting()
-    crafting = nil
-    if StopTradeSkillRepeat then Safe(StopTradeSkillRepeat) end
-    if C_TradeSkillUI and C_TradeSkillUI.StopRecipeRepeat then Safe(C_TradeSkillUI.StopRecipeRepeat) end
-    UpdateWindow()
+-- Sekunden pro Bandage (Craftzeit pro Runecloth × Runecloth pro Bandage = 1,5 × 2 = 3 s)
+local function SecondsPerBandage()
+    return db.craftTime * db.clothPerBandage
 end
 
 local function StartCrafting()
-    if crafting then StopCrafting() return end
+    if crafting then return end
     local n = CraftableFromBags()
     if n < 1 then
         Print("Zu wenig Runecloth in den Taschen (" .. db.clothPerBandage .. " pro Bandage).")
@@ -669,9 +667,10 @@ local function StartCrafting()
         Print("|cffff4040Craften fehlgeschlagen:|r " .. tostring(err))
         return
     end
-    crafting = { target = ItemCount(BANDAGE_ID) + n }
+    local duration = n * SecondsPerBandage()
+    crafting = { endTime = GetTime() + duration }
     Print(string.format("Crafte %d Heavy Runecloth Bandages (ca. %s). Bewegen bricht ab.",
-        n, FormatTime(n * db.craftTime)))
+        n, FormatTime(duration)))
     UpdateWindow()
 end
 
@@ -679,12 +678,12 @@ local function UpdateCraftButton()
     if not craftBtn then return end
     local n = CraftableFromBags()
     if crafting then
-        local left = crafting.target - ItemCount(BANDAGE_ID)
+        local left = math.ceil(crafting.endTime - GetTime())
         if left <= 0 or n < 1 then
             crafting = nil
         else
-            craftBtn:SetText("Stopp (noch " .. left .. ")")
-            craftBtn:SetEnabled(true)
+            craftBtn:SetText("Crafting... " .. FormatTime(left))   -- Countdown
+            craftBtn:SetEnabled(false)
             return
         end
     end
@@ -804,7 +803,8 @@ local function CreateWindow()
     cb:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
         if crafting then
-            GameTooltip:SetText("Craften abbrechen.")
+            GameTooltip:SetText("Restzeit, bis alle Bandages fertig sind.")
+            GameTooltip:AddLine("Bewegen bricht das Craften ab.", 1, 1, 1, true)
         else
             GameTooltip:SetText("Craftet aus allem Runecloth in den Taschen Heavy Runecloth Bandages.")
             if not FindBandageRecipe() then
@@ -814,6 +814,13 @@ local function CreateWindow()
         GameTooltip:Show()
     end)
     cb:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    local tick = 0
+    cb:SetScript("OnUpdate", function(_, elapsed)       -- Countdown jede halbe Sekunde
+        tick = tick + elapsed
+        if tick < 0.5 then return end
+        tick = 0
+        if crafting then UpdateCraftButton() end
+    end)
     craftBtn = cb
     y = y - 26
     local sell = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
@@ -1195,6 +1202,9 @@ frame:SetScript("OnEvent", function(_, event, arg1, arg2, arg3)
         if arg1 == "player" and IsBandageCraft(arg3) then
             if GetTime() - lastBandageCast > 15 then ShowWindow() end
             lastBandageCast = GetTime()
+            if crafting then   -- Countdown nachstellen: Stoff für dieses Stück ist noch in der Tasche
+                crafting.endTime = GetTime() + CraftableFromBags() * SecondsPerBandage()
+            end
         end
     elseif event == "UNIT_SPELLCAST_INTERRUPTED" then
         if arg1 == "player" and crafting then crafting = nil; QueueUpdate() end
