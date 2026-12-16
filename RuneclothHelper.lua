@@ -14,6 +14,7 @@ local defaults = {
     maxPrice  = 500,  -- Kupfer pro Stück: darunter wird im AH markiert (500 = 5s)
     sellPrice = 500,  -- Kupfer pro Stück: Wert für die Gewinnberechnung (500 = 5s)
     craftTime = 1.5,  -- Sekunden pro Stück
+    clothPerBandage = 2,  -- Runecloth pro Heavy Runecloth Bandage
     -- bandagePrice = nil -> Händlerpreis aus dem Spiel
 }
 
@@ -537,6 +538,11 @@ local function CreateWindow()
     Row("bprice", "Preis pro Stück")
     Row("bvalue", "Gesamtwert")
     Gap()
+    Header("Nach allem", "Interface\\Icons\\INV_Misc_Coin_01")
+    Row("allband",   "Bandages gesamt")
+    Row("allvalue",  "Erlös")
+    Row("goldafter", "Gold danach")
+    Gap()
 
     local reset = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
     reset:SetSize(170, 22)
@@ -594,6 +600,26 @@ UpdateWindow = function()
         rows.bprice:SetText("?")
         rows.bvalue:SetText("?")
     end
+
+    -- Nach allem: alles Runecloth (Taschen + Briefkasten) zu Bandages, dann alle Bandages verkaufen
+    if mailBusy then
+        rows.allband:SetText("|cffffd100...|r")
+        rows.allvalue:SetText("|cffffd100...|r")
+        rows.goldafter:SetText("|cffffd100...|r")
+    else
+        local cloth = bags + (m and m.count or 0)
+        local crafted = math.floor(cloth / db.clothPerBandage)
+        local allBandages = bb + crafted
+        rows.allband:SetText(allBandages .. " |cff808080(" .. bb .. " + " .. crafted .. ")|r")
+        if price then
+            local value = allBandages * price
+            rows.allvalue:SetText("|cff00ff00+|r" .. FormatMoney(value, true))
+            rows.goldafter:SetText(FormatMoney(GetMoney() + value, true))
+        else
+            rows.allvalue:SetText("?")
+            rows.goldafter:SetText("?")
+        end
+    end
 end
 
 local function ToggleWindow()
@@ -648,6 +674,15 @@ SlashCmdList.RUNECLOTHHELPER = function(input)
             local v = ParseSilver(arg)
             if v then db.bandagePrice = v; Print("Bandage-Wert: " .. FormatMoney(v, true) .. "/Stk.")
             else Print("Beispiel: /rch verband 12  (in Silber)  oder  /rch verband auto") end
+        end
+        UpdateWindow()
+    elseif cmd == "stoff" then
+        local v = tonumber(arg)
+        if v and v >= 1 then
+            db.clothPerBandage = math.floor(v)
+            Print(db.clothPerBandage .. " Runecloth pro Heavy Runecloth Bandage.")
+        else
+            Print("Beispiel: /rch stoff 2  (Runecloth pro Bandage)")
         end
         UpdateWindow()
     elseif cmd == "grenze" then
@@ -757,6 +792,7 @@ SlashCmdList.RUNECLOTHHELPER = function(input)
         DEFAULT_CHAT_FRAME:AddMessage("   /rch  – Fenster ein-/ausblenden")
         DEFAULT_CHAT_FRAME:AddMessage("   /rch verband <silber|auto>  – Wert einer Heavy Runecloth Bandage (jetzt "
             .. (db.bandagePrice and FormatMoney(db.bandagePrice, true) or "Händlerpreis") .. ")")
+        DEFAULT_CHAT_FRAME:AddMessage("   /rch stoff <anzahl>  – Runecloth pro Bandage (jetzt " .. db.clothPerBandage .. ")")
         DEFAULT_CHAT_FRAME:AddMessage("   /rch grenze <silber>  – AH-Markierung unter diesem Preis/Stk (jetzt " .. FormatMoney(db.maxPrice, true) .. ")")
         DEFAULT_CHAT_FRAME:AddMessage("   /rch wert <silber>  – Wert/Stk für den Gewinn (jetzt " .. FormatMoney(db.sellPrice, true) .. ")")
         DEFAULT_CHAT_FRAME:AddMessage("   /rch zeit <sek>  – Craftzeit pro Stück (jetzt " .. db.craftTime .. " s)")
@@ -775,6 +811,7 @@ local frame = CreateFrame("Frame")
 frame:RegisterEvent("ADDON_LOADED")
 frame:RegisterEvent("CHAT_MSG_SYSTEM")
 frame:RegisterEvent("PLAYER_LOGIN")
+frame:RegisterEvent("PLAYER_MONEY")
 frame:RegisterEvent("BAG_UPDATE")
 frame:RegisterEvent("MAIL_INBOX_UPDATE")
 frame:RegisterEvent("MAIL_SHOW")

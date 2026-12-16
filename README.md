@@ -37,6 +37,10 @@ Ein verschiebbares Fenster im klassischen WoW-Dialog-Stil:
 - **Session**: gekauft, ausgegeben, Ø-Preis pro Stück, Craftzeit, erwarteter Gewinn, dazu der Button „Session zurücksetzen“
 - **Runecloth**: in den Taschen, im Briefkasten, zusammen, Craftzeit für alles
 - **Heavy Runecloth Bandage**: Anzahl in den Taschen, Preis pro Stück, Gesamtwert
+- **Nach allem**: was herauskommt, wenn du alles Runecloth (Taschen + Briefkasten) zu Bandages craftest und alle Bandages verkaufst
+  - *Bandages gesamt*: vorhandene + craftbare, z. B. `120 (40 + 80)`
+  - *Erlös*: Bandages gesamt × Bandage-Preis
+  - *Gold danach*: dein aktuelles Gold + Erlös
 
 Der Briefkasten kann nur gelesen werden, solange er offen ist. Das Addon merkt sich darum den letzten Stand und zeigt dazu an, wie alt er ist, z. B. „(vor 2 h)“.
 Während du die Post leerst, steht im Fenster „öffne Post…“, bis sich nichts mehr ändert. So springen die Zahlen nicht hin und her.
@@ -78,6 +82,7 @@ Wenn etwas nicht markiert wird, hilft `/rch ah` bei offenem AH. Der Befehl zeigt
 | `/rch zeit 1.5` | Craftzeit pro Stück in Sekunden |
 | `/rch verband 12` | Wert einer Heavy Runecloth Bandage (in Silber) |
 | `/rch verband auto` | wieder den Händlerpreis aus dem Spiel verwenden |
+| `/rch stoff 2` | wie viel Runecloth eine Heavy Runecloth Bandage braucht (Standard: 2) |
 | `/rch stats` | Einkäufe dieser Session und insgesamt |
 | `/rch reset` | Statistik zurücksetzen |
 | `/rch test` | Beispielkauf durchrechnen (zählt nicht in die Statistik) |
