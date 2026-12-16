@@ -32,7 +32,13 @@ RuneclothHelper: 5s 68c/Stück, Craftzeit 2min 9s, Gewinn: -58s 48c, -16.3g/h
 Gekauftes Runecloth wird sofort zum Briefkasten-Bestand dazugezählt, weil es ja per Post kommt.
 
 ### Übersichtsfenster
-Ein verschiebbares Fenster im klassischen WoW-Dialog-Stil:
+Ein verschiebbares Fenster im klassischen WoW-Dialog-Stil. Es öffnet sich nicht beim Einloggen, sondern nur, wenn
+
+- du `/rc`, `/rch` oder `/runecloth` eingibst,
+- du Heavy Runecloth Bandages craftest (einmal zu Beginn, nicht bei jedem Stück),
+- im Auktionshaus Runecloth angezeigt wird (z. B. die Runecloth-Kaufseite oder Suchergebnisse mit Runecloth).
+
+Schließt du es, bleibt es zu, bis einer dieser Fälle wieder eintritt.
 
 - **Session**: gekauft, ausgegeben, Ø-Preis pro Stück, Craftzeit, erwarteter Gewinn, dazu der Button „Session zurücksetzen“
 - **Runecloth**: in den Taschen, im Briefkasten, zusammen, Craftzeit für alles, Eingabefeld für die Kaufgrenze
@@ -67,21 +73,22 @@ Wenn etwas nicht markiert wird, hilft `/rch ah` bei offenem AH. Der Befehl zeigt
 
 ## Installation
 
-1. Lade das Repo herunter (**Code → Download ZIP**) oder klone es.
-2. Lege den Ordner nach
+1. Unter **Releases** (rechts auf der Repo-Seite) die neueste `RuneclothHelper-x.y.z.zip` herunterladen.
+2. Das ZIP nach `<WoW Forever>\Interface\AddOns\` entpacken. Danach gibt es
 
    ```
-   <WoW Forever>\Interface\AddOns\RuneclothHelper\
+   <WoW Forever>\Interface\AddOns\RuneclothHelper\RuneclothHelper.toc
    ```
 
-   Darin müssen direkt `RuneclothHelper.toc` und `RuneclothHelper.lua` liegen. Falls der Ordner beim ZIP-Download `RuneclothHelper-main` heißt, benenne ihn in `RuneclothHelper` um.
-3. Starte WoW oder gib `/reload` ein.
+3. WoW starten. Bei einem Update reicht `/reload`, außer es sind Dateien dazugekommen oder weggefallen: dann WoW einmal neu starten.
+
+Alternativ geht auch **Code → Download ZIP**. Dann heißt der Ordner `RuneclothHelper-main` und muss in `RuneclothHelper` umbenannt werden.
 
 ---
 
 ## Befehle
 
-`/rch` und `/runecloth` funktionieren beide.
+`/rc`, `/rch` und `/runecloth` funktionieren alle gleich. Falls `/rc` bei dir den Bereitschaftscheck startet, nimm `/rch`.
 
 | Befehl | Wirkung |
 |---|---|

@@ -23,6 +23,7 @@ local db                                   -- SavedVariables (RuneclothHelperDB)
 local session = { count = 0, cost = 0 }    -- Käufe seit dem Einloggen
 local pending = {}                         -- Sofortkäufe, die noch auf die Chatmeldung warten
 local UpdateWindow = function() end        -- wird weiter unten gesetzt
+local ShowWindow = function() end          -- wird weiter unten gesetzt
 
 local function CharKey()
     return (UnitName("player") or "?") .. "-" .. (GetRealmName() or "?")
@@ -394,13 +395,16 @@ local function GoldPerHour(unit)
     return (db.sellPrice - unit) / db.craftTime * 3600 / 10000
 end
 
+-- Gibt true zurück, wenn gerade Runecloth-Zeilen sichtbar sind
 local function UpdateModern()
+    local seen = false
     for _, sb in ipairs(scrollBoxes) do
         if sb:IsVisible() then
             for _, row in ipairs(Safe(sb.GetFrames, sb) or {}) do
                 local unit = row:IsShown() and RowUnitPrice(RowData(row))
                 local d = modernMarks[row]
                 if unit then
+                    seen = true
                     d = d or GetRowDeco(row)
                     d.tex:SetShown(unit <= db.buyPrice)         -- grün nur bis zur Kaufgrenze
                     local gph = GoldPerHour(unit)
@@ -413,6 +417,7 @@ local function UpdateModern()
             end
         end
     end
+    return seen
 end
 
 -- Eingabefeld für die Kaufgrenze (sitzt im RuneclothHelper-Fenster)
@@ -454,7 +459,8 @@ local function HookModernAH()
     -- Kind-Frame des AH: sein OnUpdate läuft nur, solange das AH offen ist
     local ticker = CreateFrame("Frame", nil, AuctionHouseFrame)
     local acc, sinceDiscover = 0, 99
-    ticker:SetScript("OnShow", function() sinceDiscover = 99 end)
+    local runeclothShown = false
+    ticker:SetScript("OnShow", function() sinceDiscover = 99; runeclothShown = false end)
     ticker:SetScript("OnUpdate", function(_, elapsed)
         acc = acc + elapsed
         sinceDiscover = sinceDiscover + elapsed
@@ -465,7 +471,9 @@ local function HookModernAH()
             scrollBoxes = {}
             FindScrollBoxes(AuctionHouseFrame, scrollBoxes, 0)
         end
-        UpdateModern()
+        local seen = UpdateModern()
+        if seen and not runeclothShown then ShowWindow() end   -- Runecloth-Seite aufgerufen
+        runeclothShown = seen
     end)
 end
 
@@ -722,7 +730,7 @@ local function CreateWindow()
 
     local close = CreateFrame("Button", nil, f, "UIPanelCloseButton")
     close:SetPoint("TOPRIGHT", -6, -6)
-    close:SetScript("OnClick", function() f:Hide(); db.shown = false end)
+    close:SetScript("OnClick", function() f:Hide() end)
 
     local y = -30
     local function Header(text, icon)
@@ -910,13 +918,14 @@ UpdateWindow = function()
     end
 end
 
+ShowWindow = function()
+    if not win then CreateWindow() end           -- neue Frames sind sofort sichtbar
+    win:Show()
+    UpdateWindow()
+end
+
 local function ToggleWindow()
-    if not win then CreateWindow() win:Hide() end
-    if win:IsShown() then
-        win:Hide(); db.shown = false
-    else
-        win:Show(); db.shown = true
-    end
+    if win and win:IsShown() then win:Hide() else ShowWindow() end
 end
 
 -- Mehrere Taschen-Events kurz hintereinander nur einmal auswerten
@@ -950,6 +959,7 @@ end
 
 SLASH_RUNECLOTHHELPER1 = "/rch"
 SLASH_RUNECLOTHHELPER2 = "/runecloth"
+SLASH_RUNECLOTHHELPER3 = "/rc"
 SlashCmdList.RUNECLOTHHELPER = function(input)
     local cmd, arg = (input or ""):lower():match("^%s*(%S*)%s*(.-)%s*$")
     if cmd == "" then
@@ -1083,7 +1093,7 @@ SlashCmdList.RUNECLOTHHELPER = function(input)
         Print("Debug " .. (db.debug and "AN: Auktions-Chatzeilen, AH-Ereignisse und Kaufschritte werden angezeigt." or "AUS."))
     else
         Print("Befehle:")
-        DEFAULT_CHAT_FRAME:AddMessage("   /rch  – Fenster ein-/ausblenden")
+        DEFAULT_CHAT_FRAME:AddMessage("   /rc, /rch oder /runecloth  – Fenster ein-/ausblenden")
         DEFAULT_CHAT_FRAME:AddMessage("   /rch verband <silber|auto>  – Wert einer Heavy Runecloth Bandage (jetzt "
             .. (db.bandagePrice and FormatMoney(db.bandagePrice, true) or "Händlerpreis") .. ")")
         DEFAULT_CHAT_FRAME:AddMessage("   /rch stoff <anzahl>  – Runecloth pro Bandage (jetzt " .. db.clothPerBandage .. ")")
@@ -1118,10 +1128,24 @@ for _, ev in ipairs({ "TRADE_SKILL_SHOW", "TRADE_SKILL_CLOSE", "TRADE_SKILL_UPDA
                       "TRADE_SKILL_LIST_UPDATE", "TRADE_SKILL_DATA_SOURCE_CHANGED" }) do
     pcall(frame.RegisterEvent, frame, ev)
 end
-if not pcall(frame.RegisterUnitEvent, frame, "UNIT_SPELLCAST_INTERRUPTED", "player") then
-    pcall(frame.RegisterEvent, frame, "UNIT_SPELLCAST_INTERRUPTED")
+for _, ev in ipairs({ "UNIT_SPELLCAST_INTERRUPTED", "UNIT_SPELLCAST_START" }) do
+    if not pcall(frame.RegisterUnitEvent, frame, ev, "player") then
+        pcall(frame.RegisterEvent, frame, ev)
+    end
 end
-frame:SetScript("OnEvent", function(_, event, arg1)
+
+-- Ist dieser Zauber das Craften einer Heavy Runecloth Bandage?
+local BANDAGE_SPELL_ID = 18630
+local function IsBandageCraft(spellID)
+    if not spellID then return false end
+    if spellID == BANDAGE_SPELL_ID then return true end
+    local name = Safe((C_Spell and C_Spell.GetSpellName) or GetSpellInfo, spellID)
+    local item = GetItemInfo(BANDAGE_ID)
+    return name ~= nil and name == item
+end
+local lastBandageCast = 0
+
+frame:SetScript("OnEvent", function(_, event, arg1, arg2, arg3)
     if event == "ADDON_LOADED" then
         if arg1 == ADDON_NAME then
             RuneclothHelperDB = RuneclothHelperDB or {}
@@ -1146,10 +1170,7 @@ frame:SetScript("OnEvent", function(_, event, arg1)
         HookChatFrames()
         if db.debug then SetEventSpy(true) end
         if MailFrame then MailFrame:HookScript("OnHide", OnMailClosed) end
-        if db.shown ~= false then                    -- beim ersten Mal und wenn es offen war
-            CreateWindow()                           -- neue Frames sind sofort sichtbar
-            UpdateWindow()
-        end
+        db.shown = nil                               -- Fenster öffnet nicht mehr beim Einloggen
     elseif event == "CHAT_MSG_SYSTEM" then
         OnChatLine("event", arg1)
     elseif event == "MAIL_SHOW" then
@@ -1169,6 +1190,12 @@ frame:SetScript("OnEvent", function(_, event, arg1)
     elseif event:find("^TRADE_SKILL") then          -- SHOW / UPDATE / LIST_UPDATE / DATA_SOURCE_CHANGED
         tradeOpen = true
         QueueUpdate()
+    elseif event == "UNIT_SPELLCAST_START" then
+        -- Bandages craften: Fenster öffnen, aber nur zu Beginn einer neuen Craft-Runde
+        if arg1 == "player" and IsBandageCraft(arg3) then
+            if GetTime() - lastBandageCast > 15 then ShowWindow() end
+            lastBandageCast = GetTime()
+        end
     elseif event == "UNIT_SPELLCAST_INTERRUPTED" then
         if arg1 == "player" and crafting then crafting = nil; QueueUpdate() end
     else                                             -- BAG_UPDATE, GET_ITEM_INFO_RECEIVED
