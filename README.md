@@ -42,9 +42,12 @@ Der Briefkasten kann nur gelesen werden, solange er offen ist. Das Addon merkt s
 Während du die Post leerst, steht im Fenster „öffne Post…“, bis sich nichts mehr ändert. So springen die Zahlen nicht hin und her.
 
 ### Markierung im Auktionshaus
-Runecloth, dessen Sofortkaufpreis pro Stück unter deiner Grenze liegt (Standard: 5s), wird grün hinterlegt. Bei jeder Runecloth-Zeile steht außerdem der Preis pro Stück.
+Runecloth-Angebote, deren Preis pro Stück unter deiner Grenze liegt (Standard: 5s), werden grün hinterlegt.
 
-> ⚠️ Funktioniert bisher nur mit dem klassischen Blizzard-Auktionshaus (Browse-Tab). Das Auktionshaus von WoW Forever ist anders aufgebaut, dafür ist die Unterstützung noch in Arbeit (siehe `/rch ah`).
+- **Neues Auktionshaus** (WoW Forever): Das Addon durchsucht alle Listen im AH-Fenster und prüft die Daten jeder sichtbaren Zeile. Das gilt für die Suchergebnisse, die Kaufliste und auch für die Listen von **Auctionator**, sofern sie im AH-Fenster liegen.
+- **Klassisches Auktionshaus** (Browse-Tab): wird ebenfalls unterstützt. Dort steht zusätzlich der Preis pro Stück unter dem Namen.
+
+Wenn etwas nicht markiert wird, hilft `/rch ah` bei offenem AH. Der Befehl zeigt, welche Listen gefunden wurden und welche Daten in ihren Zeilen stecken.
 
 ---
 
@@ -79,7 +82,7 @@ Runecloth, dessen Sofortkaufpreis pro Stück unter deiner Grenze liegt (Standard
 | `/rch reset` | Statistik zurücksetzen |
 | `/rch test` | Beispielkauf durchrechnen (zählt nicht in die Statistik) |
 | `/rch debug` | zeigt im Chat, welche Auktionszeilen ankommen und welche erkannt werden |
-| `/rch ah` | Diagnose zum Auktionshaus: Maus über eine AH-Zeile halten, dann eingeben |
+| `/rch ah` | Diagnose zum Auktionshaus: bei offenem AH eingeben, zeigt die gefundenen Listen und ihre Zeilendaten |
 
 Kommazahlen gehen mit Punkt oder Komma (`4.5` oder `4,5`).
 

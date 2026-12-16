@@ -333,6 +333,83 @@ local function HookAuctionUI()
 end
 
 -------------------------------------------------------------------------------
+-- Auktionshaus-Markierung (neues AH: AuctionHouseFrame, auch Auctionator-Listen)
+-- Statt fester Fensternamen werden alle Scroll-Listen im AH-Fenster gesucht und
+-- deren sichtbare Zeilen anhand ihrer Daten geprüft.
+-------------------------------------------------------------------------------
+
+local modernMarks = setmetatable({}, { __mode = "k" })
+local scrollBoxes = {}
+
+local function FindScrollBoxes(frame, out, depth)
+    if depth > 15 then return end
+    if frame.GetFrames and frame.GetDataProvider then
+        out[#out + 1] = frame
+    end
+    for _, child in ipairs({ frame:GetChildren() }) do
+        FindScrollBoxes(child, out, depth + 1)
+    end
+end
+
+-- Preis pro Stück, wenn die Zeile Runecloth ist, sonst nil
+local function RowUnitPrice(data)
+    if type(data) ~= "table" then return end
+    local id = data.itemID or (type(data.itemKey) == "table" and data.itemKey.itemID)
+    if id ~= RUNECLOTH_ID then return end
+    if data.unitPrice and data.unitPrice > 0 then return data.unitPrice end
+    if data.buyoutAmount and data.quantity and data.quantity > 0 then
+        return data.buyoutAmount / data.quantity
+    end
+    if data.minPrice and data.minPrice > 0 then return data.minPrice end
+end
+
+local function SetModernMark(row, show)
+    local tex = modernMarks[row]
+    if not tex then
+        if not show then return end
+        tex = row:CreateTexture(nil, "OVERLAY")
+        tex:SetAllPoints(row)
+        tex:SetColorTexture(0, 1, 0, 0.25)
+        modernMarks[row] = tex
+    end
+    tex:SetShown(show and true or false)
+end
+
+local function UpdateModern()
+    for _, sb in ipairs(scrollBoxes) do
+        if sb:IsVisible() then
+            for _, row in ipairs(Safe(sb.GetFrames, sb) or {}) do
+                local data = row.GetElementData and Safe(row.GetElementData, row)
+                local unit = RowUnitPrice(data)
+                SetModernMark(row, unit and unit < db.maxPrice and row:IsShown())
+            end
+        end
+    end
+end
+
+local modernHooked = false
+local function HookModernAH()
+    if modernHooked or not AuctionHouseFrame then return end
+    modernHooked = true
+    -- Kind-Frame des AH: sein OnUpdate läuft nur, solange das AH offen ist
+    local ticker = CreateFrame("Frame", nil, AuctionHouseFrame)
+    local acc, sinceDiscover = 0, 99
+    ticker:SetScript("OnShow", function() sinceDiscover = 99 end)
+    ticker:SetScript("OnUpdate", function(_, elapsed)
+        acc = acc + elapsed
+        sinceDiscover = sinceDiscover + elapsed
+        if acc < 0.2 or not db then return end
+        acc = 0
+        if sinceDiscover > 2 then                    -- neue Listen (z. B. Auctionator-Tabs) finden
+            sinceDiscover = 0
+            scrollBoxes = {}
+            FindScrollBoxes(AuctionHouseFrame, scrollBoxes, 0)
+        end
+        UpdateModern()
+    end)
+end
+
+-------------------------------------------------------------------------------
 -- Briefkasten zählen (geht nur, solange er offen ist)
 -------------------------------------------------------------------------------
 
@@ -620,6 +697,32 @@ SlashCmdList.RUNECLOTHHELPER = function(input)
                 say("Addon: " .. n .. " (geladen: " .. tostring(Safe(loadFn, n)) .. ")")
             end
         end
+        -- Sichtbare Listen im neuen AH und die Daten ihrer ersten Zeile
+        if AuctionHouseFrame and AuctionHouseFrame:IsVisible() then
+            local list = {}
+            FindScrollBoxes(AuctionHouseFrame, list, 0)
+            for _, sb in ipairs(list) do
+                if sb:IsVisible() then
+                    say("|cffffd100Liste:|r " .. tostring((sb.GetDebugName and sb:GetDebugName()) or "?"))
+                    local row = (Safe(sb.GetFrames, sb) or {})[1]
+                    local data = row and row.GetElementData and Safe(row.GetElementData, row)
+                    if type(data) == "table" then
+                        for k, v in pairs(data) do
+                            local vs = tostring(v)
+                            if type(v) == "table" then
+                                local parts = {}
+                                for k2, v2 in pairs(v) do parts[#parts + 1] = tostring(k2) .. "=" .. tostring(v2) end
+                                vs = "{" .. table.concat(parts, ", ") .. "}"
+                            end
+                            say("    data." .. tostring(k) .. " = " .. vs:gsub("|", "||"))
+                        end
+                        say("    Runecloth-Preis erkannt: " .. tostring(RowUnitPrice(data)))
+                    else
+                        say("    (keine Zeilen)")
+                    end
+                end
+            end
+        end
         -- Fenster unter dem Mauszeiger samt Eltern (wie /fstack)
         local f = (GetMouseFoci and GetMouseFoci()[1]) or (GetMouseFocus and GetMouseFocus())
         if not f or f == WorldFrame then
@@ -689,8 +792,11 @@ frame:SetScript("OnEvent", function(_, event, arg1)
             db.mail  = db.mail or {}
             if PlaceAuctionBid then hooksecurefunc("PlaceAuctionBid", OnPlaceAuctionBid) end
             HookAuctionUI()   -- falls das AH-Addon schon geladen ist
+            HookModernAH()
         elseif arg1 == "Blizzard_AuctionUI" then
             HookAuctionUI()
+        elseif arg1 == "Blizzard_AuctionHouseUI" then
+            HookModernAH()
         end
     elseif not db then
         return
