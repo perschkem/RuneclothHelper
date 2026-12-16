@@ -679,10 +679,13 @@ local function UpdateCraftButton()
     local n = CraftableFromBags()
     if crafting then
         local left = math.ceil(crafting.endTime - GetTime())
-        if left <= 0 or n < 1 then
+        -- Countdown läuft gleichmäßig runter. Ist er etwas zu früh bei 0, aber es wird
+        -- noch gecraftet, bleibt "fast fertig" stehen statt zurückzuspringen.
+        local stillCasting = crafting.lastCast and GetTime() - crafting.lastCast < SecondsPerBandage() + 1.5
+        if n < 1 or (left <= 0 and not stillCasting) then
             crafting = nil
         else
-            craftBtn:SetText("Crafting... " .. FormatTime(left))   -- Countdown
+            craftBtn:SetText(left > 0 and ("Crafting... " .. FormatTime(left)) or "Crafting... fast fertig")
             craftBtn:SetEnabled(false)
             return
         end
@@ -1202,9 +1205,7 @@ frame:SetScript("OnEvent", function(_, event, arg1, arg2, arg3)
         if arg1 == "player" and IsBandageCraft(arg3) then
             if GetTime() - lastBandageCast > 15 then ShowWindow() end
             lastBandageCast = GetTime()
-            if crafting then   -- Countdown nachstellen: Stoff für dieses Stück ist noch in der Tasche
-                crafting.endTime = GetTime() + CraftableFromBags() * SecondsPerBandage()
-            end
+            if crafting then crafting.lastCast = GetTime() end
         end
     elseif event == "UNIT_SPELLCAST_INTERRUPTED" then
         if arg1 == "player" and crafting then crafting = nil; QueueUpdate() end
