@@ -670,7 +670,8 @@ local function CheckCrafting()
     if not c then return end
     local casting = UnitCastingInfo and Safe(UnitCastingInfo, "player")
     local idle = not casting and GetTime() - c.lastCast > SecondsPerBandage() + 1.5
-    if idle or CraftableFromBags() < 1 and not casting then
+    -- Berufe-Fenster zu = Craften hört auf; fertig, sobald das laufende Stück durch ist
+    if idle or (c.windowClosed or CraftableFromBags() < 1) and not casting then
         EndCrafting()
     else
         UpdateCraftButton()
@@ -1227,6 +1228,7 @@ frame:SetScript("OnEvent", function(_, event, arg1, arg2, arg3)
         MarkMailBusy()
     elseif event == "TRADE_SKILL_CLOSE" then
         tradeOpen = false
+        if crafting then crafting.windowClosed = true end   -- Schließen bricht das Craften ab
         QueueUpdate()
     elseif event:find("^TRADE_SKILL") then          -- SHOW / UPDATE / LIST_UPDATE / DATA_SOURCE_CHANGED
         tradeOpen = true
