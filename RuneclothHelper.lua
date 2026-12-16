@@ -431,6 +431,19 @@ end
 -- Beim Leeren des Briefkastens ändern sich Taschen und Briefkasten nicht gleichzeitig.
 -- Solange noch Änderungen kommen, zeigt das Fenster "öffne Post..." statt springender Zahlen.
 local mailOpen, mailBusy, busyToken = false, false, 0
+
+-- Ist der Briefkasten gerade offen? Das Ereignis MAIL_CLOSED kommt nicht in jedem
+-- Client zuverlässig, darum wird direkt geschaut, ob das Briefkasten-Fenster sichtbar ist.
+local function IsMailOpen()
+    if MailFrame then return MailFrame:IsShown() and true or false end
+    return mailOpen
+end
+
+local function OnMailClosed()
+    mailOpen, mailBusy = false, false
+    busyToken = busyToken + 1                        -- laufende "öffne Post..."-Timer verwerfen
+    UpdateWindow()
+end
 local function MarkMailBusy()
     mailBusy = true
     busyToken = busyToken + 1
@@ -580,7 +593,7 @@ UpdateWindow = function()
     else
         rows.bags:SetText(bags)
         if m then
-            local age = mailOpen and "offen" or FormatAge(time() - m.time)
+            local age = IsMailOpen() and "offen" or FormatAge(time() - m.time)
             rows.mail:SetText(m.count .. " |cff808080(" .. age .. ")|r")
         else
             rows.mail:SetText("|cff808080Briefkasten öffnen|r")
@@ -840,6 +853,7 @@ frame:SetScript("OnEvent", function(_, event, arg1)
     elseif event == "PLAYER_LOGIN" then
         GetItemInfo(BANDAGE_ID)                      -- Händlerpreis vom Server anfordern
         HookChatFrames()
+        if MailFrame then MailFrame:HookScript("OnHide", OnMailClosed) end
         if db.shown ~= false then                    -- beim ersten Mal und wenn es offen war
             CreateWindow()                           -- neue Frames sind sofort sichtbar
             UpdateWindow()
@@ -849,13 +863,13 @@ frame:SetScript("OnEvent", function(_, event, arg1)
     elseif event == "MAIL_SHOW" then
         mailOpen = true
     elseif event == "MAIL_CLOSED" then
-        mailOpen, mailBusy = false, false
-        busyToken = busyToken + 1
-        UpdateWindow()
+        OnMailClosed()
     elseif event == "MAIL_INBOX_UPDATE" then
-        ScanMail()                                   -- Daten sofort merken, Anzeige erst wenn Ruhe ist
-        MarkMailBusy()
-    elseif event == "BAG_UPDATE" and mailOpen then
+        if IsMailOpen() then                         -- nur bei offenem Briefkasten sind die Daten echt
+            ScanMail()                               -- Daten sofort merken, Anzeige erst wenn Ruhe ist
+            MarkMailBusy()
+        end
+    elseif event == "BAG_UPDATE" and IsMailOpen() then
         MarkMailBusy()
     else                                             -- BAG_UPDATE, GET_ITEM_INFO_RECEIVED
         QueueUpdate()
