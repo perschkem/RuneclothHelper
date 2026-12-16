@@ -51,6 +51,23 @@ Runecloth-Angebote, deren Preis pro Stück unter deiner Grenze liegt (Standard: 
 - **Neues Auktionshaus** (WoW Forever): Das Addon durchsucht alle Listen im AH-Fenster und prüft die Daten jeder sichtbaren Zeile. Das gilt für die Suchergebnisse, die Kaufliste und auch für die Listen von **Auctionator**, sofern sie im AH-Fenster liegen.
 - **Klassisches Auktionshaus** (Browse-Tab): wird ebenfalls unterstützt. Dort steht zusätzlich der Preis pro Stück unter dem Namen.
 
+### Ein-Klick-Kaufbutton
+Unter dem Auktionshaus-Fenster erscheint ein Button. Er kauft Runecloth bis zu deiner **Kaufgrenze** (Standard: **4s 75c**).
+WoW erlaubt Suchen und Kaufen nur nach einem echten Klick oder Tastendruck. Deshalb macht jeder Klick genau einen Schritt:
+
+| Button zeigt | Klick macht |
+|---|---|
+| `Runecloth suchen (bis 4s 75c)` | sucht Runecloth im AH |
+| `Kaufen: 86x für 4g 3s` | fragt den aktuellen Preis für alle Angebote bis zur Grenze an, soweit dein Gold reicht |
+| `Bestätigen: 86x à 4s 69c = 4g 3s` | kauft |
+| `Weg - neu suchen` / `Teils weg - neu suchen` | Angebote waren schon weg oder der Schnitt liegt jetzt über der Grenze, nächster Klick sucht neu |
+
+Eigene Auktionen werden nicht mitgekauft. Sucht du Runecloth über das normale AH oder Auctionator, übernimmt der Button die Ergebnisse direkt.
+
+**Tastenbelegung:** *Optionen → Tastenbelegung → AddOns → RuneclothHelper → „Runecloth kaufen (nächster Schritt)“.* Dann reicht eine Taste für alle Schritte.
+
+> Ein Addon, das selbstständig sucht oder kauft, blockiert WoW. Mit externen Klick-Programmen nachzuhelfen verstößt gegen die Nutzungsbedingungen. Darum braucht jeder Schritt deinen Klick oder Tastendruck.
+
 Wenn etwas nicht markiert wird, hilft `/rch ah` bei offenem AH. Der Befehl zeigt, welche Listen gefunden wurden und welche Daten in ihren Zeilen stecken.
 
 ---
@@ -78,6 +95,7 @@ Wenn etwas nicht markiert wird, hilft `/rch ah` bei offenem AH. Der Befehl zeigt
 | `/rch` | Fenster ein-/ausblenden |
 | `/rch hilfe` | alle Befehle mit aktuellen Einstellungen anzeigen |
 | `/rch grenze 4.5` | AH-Markierung unter diesem Preis pro Stück (in Silber) |
+| `/rch kaufgrenze 4.75` | Kaufbutton kauft bis zu diesem Preis pro Stück (in Silber) |
 | `/rch wert 5` | Wert pro Runecloth für die Gewinnberechnung (in Silber) |
 | `/rch zeit 1.5` | Craftzeit pro Stück in Sekunden |
 | `/rch verband 12` | Wert einer Heavy Runecloth Bandage (in Silber) |
