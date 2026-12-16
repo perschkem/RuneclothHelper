@@ -1,5 +1,0 @@
-<Bindings>
-    <!-- Taste für den Kaufbutton: jeder Druck = ein Schritt (Suchen / Kaufen / Bestätigen) -->
-    <Binding name="CLICK RuneclothHelperBuyButton:LeftButton" header="RUNECLOTHHELPER" category="ADDONS">
-    </Binding>
-</Bindings>

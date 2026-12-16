@@ -19,10 +19,6 @@ local defaults = {
     -- bandagePrice = nil -> Händlerpreis aus dem Spiel
 }
 
--- Namen für die Tastenbelegung (Optionen -> Tastenbelegung -> AddOns)
-BINDING_HEADER_RUNECLOTHHELPER = "RuneclothHelper"
-_G["BINDING_NAME_CLICK RuneclothHelperBuyButton:LeftButton"] = "Runecloth suchen"
-
 local db                                   -- SavedVariables (RuneclothHelperDB)
 local session = { count = 0, cost = 0 }    -- Käufe seit dem Einloggen
 local pending = {}                         -- Sofortkäufe, die noch auf die Chatmeldung warten
@@ -419,62 +415,11 @@ local function UpdateModern()
     end
 end
 
--------------------------------------------------------------------------------
--- Such-Button (neues AH, Runecloth als Commodity)
--- Suchen darf ein Addon nach einem Klick/Tastendruck. Kaufen (StartCommoditiesPurchase)
--- ist in WoW Forever für Addons gesperrt ("Interface action failed because of an AddOn"),
--- also kauft man über Blizzards eigenen Buy-Button. Der Button sucht und zeigt an,
--- wie viel bis zur Kaufgrenze verfügbar ist; die passenden Zeilen sind kräftig grün.
--------------------------------------------------------------------------------
-
-local buyBtn, buyLimitBox
-local buy = { state = "idle", qty = 0, since = 0 }
-
--- Eingabefeld neben dem Button zeigt die Kaufgrenze in Silber (z. B. "4.75")
+-- Eingabefeld für die Kaufgrenze (sitzt im RuneclothHelper-Fenster)
+local buyLimitBox
 local function UpdateBuyLimitBox()
     if buyLimitBox and not buyLimitBox:HasFocus() then
         buyLimitBox:SetText(string.format("%.2f", db.buyPrice / 100))
-    end
-end
-local WAITING = { searching = true }
-
-local function SetBuyState(state, text)
-    buy.state, buy.since = state, GetTime()
-    if buyBtn then
-        buyBtn:SetText(text)
-        buyBtn:SetEnabled(not WAITING[state])
-    end
-end
-
-local function ResetBuy(text)
-    SetBuyState("idle", text or ("Runecloth suchen (bis " .. FormatMoney(db.buyPrice) .. ")"))
-end
-
--- Suchergebnisse auswerten: alles bis zur Kaufgrenze, soweit das Gold reicht
-local function EvaluateBuyResults()
-    local AH = C_AuctionHouse
-    local n = Safe(AH.GetNumCommoditySearchResults, RUNECLOTH_ID) or 0
-    local money = GetMoney()
-    local qty, total = 0, 0
-    for i = 1, n do
-        local r = Safe(AH.GetCommoditySearchResultInfo, RUNECLOTH_ID, i)
-        if not r or not r.unitPrice or r.unitPrice > db.buyPrice then break end
-        local avail = (r.quantity or 0) - (r.numOwnerItems or 0)    -- eigene Auktionen nicht kaufen
-        if avail > 0 then
-            local afford = math.min(avail, math.floor((money - total) / r.unitPrice))
-            if afford > 0 then
-                qty = qty + afford
-                total = total + afford * r.unitPrice
-            end
-            if afford < avail then break end                         -- Gold reicht nicht weiter
-        end
-    end
-    buy.qty = qty
-    if qty > 0 then
-        SetBuyState("idle", string.format("%dx bis %s für %s - neu suchen",
-            qty, FormatMoney(db.buyPrice), FormatMoney(total)))
-    else
-        SetBuyState("idle", "Nichts bis " .. FormatMoney(db.buyPrice) .. " - neu suchen")
     end
 end
 
@@ -483,29 +428,6 @@ local function ArgsText(...)
     local t = {}
     for i = 1, select("#", ...) do t[i] = tostring((select(i, ...))) end
     return table.concat(t, ", ")
-end
-
--- Führt einen AH-Aufruf aus; bei Fehler steht der Grund im Chat
-local function TryAH(what, fn, ...)
-    if db.debug then Print("|cff808080[ah]|r " .. what .. " (" .. ArgsText(...) .. ")") end
-    if type(fn) ~= "function" then
-        Print("|cffff4040" .. what .. " gibt es in diesem Client nicht.|r")
-        return false
-    end
-    local ok, err = pcall(fn, ...)
-    if not ok then Print("|cffff4040" .. what .. " fehlgeschlagen:|r " .. tostring(err)) end
-    return ok
-end
-
-local function OnBuyClick()
-    local AH = C_AuctionHouse
-    if not AH then return end
-    if buy.state == "searching" then return end
-    SetBuyState("searching", "Suche...")
-    local sorts = { { sortOrder = Enum.AuctionHouseSortOrder.Price, reverseSort = false } }
-    if not TryAH("SendSearchQuery", AH.SendSearchQuery, AH.MakeItemKey(RUNECLOTH_ID), sorts, false) then
-        SetBuyState("idle", "Suche ging nicht - nochmal")
-    end
 end
 
 -- Debug: alle Auktionshaus-Ereignisse mit Werten in den Chat schreiben
@@ -525,71 +447,10 @@ local function SetEventSpy(on)
     end
 end
 
--- AH-Ereignisse für den Kaufbutton (wird aus dem Event-Handler unten aufgerufen)
-local function OnBuyEvent(event, arg1)
-    if not buyBtn then return end
-    if event == "COMMODITY_SEARCH_RESULTS_UPDATED" then
-        -- auch Suchen über das normale AH oder Auctionator aktualisieren den Button
-        if arg1 == RUNECLOTH_ID then EvaluateBuyResults() end
-    elseif event == "AUCTION_HOUSE_CLOSED" then
-        ResetBuy()
-    end
-end
-
-local function CreateBuyButton()
-    if buyBtn or not AuctionHouseFrame then return end
-    local b = CreateFrame("Button", "RuneclothHelperBuyButton", AuctionHouseFrame, "UIPanelButtonTemplate")
-    b:SetSize(280, 26)
-    -- Über dem AH-Fenster, rechts: unten hängen die Tabs von Auctionator/TSM/OFA
-    b:SetPoint("BOTTOMRIGHT", AuctionHouseFrame, "TOPRIGHT", 0, 4)
-    b:RegisterForClicks("AnyUp", "AnyDown")
-    b:SetScript("OnClick", function(_, _, down)
-        if down == false or down == nil then OnBuyClick() end   -- Mausklick: beim Loslassen
-    end)
-    b:SetScript("OnUpdate", function()
-        -- Sicherheitsnetz: kommt keine Antwort vom Server, wieder freigeben
-        if WAITING[buy.state] and GetTime() - buy.since > 6 then
-            local step = buy.state
-            ResetBuy("Keine Antwort - neu suchen")
-            Print("|cffff4040Keine Antwort vom AH beim Schritt \"" .. step .. "\".|r Mit /rch debug siehst du, was ankommt.")
-        end
-    end)
-    buyBtn = b
-
-    -- Kaufgrenze direkt am AH einstellbar
-    local box = CreateFrame("EditBox", "RuneclothHelperBuyLimit", AuctionHouseFrame, "InputBoxTemplate")
-    box:SetSize(48, 20)
-    box:SetPoint("RIGHT", b, "LEFT", -10, 0)
-    box:SetAutoFocus(false)
-    box:SetMaxLetters(6)
-    box:SetJustifyH("CENTER")
-    local label = box:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-    label:SetPoint("RIGHT", box, "LEFT", -8, 0)
-    label:SetText("Kaufgrenze (Silber):")
-    local function Apply()
-        local v = tonumber((box:GetText():gsub(",", ".")))
-        if v and v > 0 then
-            db.buyPrice = math.floor(v * 100 + 0.5)
-            if buy.state ~= "searching" then ResetBuy() end
-        end
-        box:SetText(string.format("%.2f", db.buyPrice / 100))   -- ungültige Eingabe -> alter Wert
-    end
-    box:SetScript("OnEnterPressed", function(self) self:ClearFocus() end)   -- Fokusverlust übernimmt
-    box:SetScript("OnEscapePressed", function(self)
-        self:SetText(string.format("%.2f", db.buyPrice / 100))
-        self:ClearFocus()
-    end)
-    box:SetScript("OnEditFocusLost", Apply)
-    buyLimitBox = box
-    UpdateBuyLimitBox()
-    ResetBuy()
-end
-
 local modernHooked = false
 local function HookModernAH()
     if modernHooked or not AuctionHouseFrame then return end
     modernHooked = true
-    CreateBuyButton()
     -- Kind-Frame des AH: sein OnUpdate läuft nur, solange das AH offen ist
     local ticker = CreateFrame("Frame", nil, AuctionHouseFrame)
     local acc, sinceDiscover = 0, 99
@@ -791,6 +652,30 @@ local function CreateWindow()
     Row("mail",     "Im Briefkasten")
     Row("total",    "Zusammen")
     Row("allcraft", "Craftzeit (alles)")
+    do  -- Kaufgrenze: Eingabefeld statt Wert
+        local l = f:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+        l:SetPoint("TOPLEFT", 30, y - 4)
+        l:SetText("Kaufgrenze (Silber)")
+        local box = CreateFrame("EditBox", "RuneclothHelperBuyLimit", f, "InputBoxTemplate")
+        box:SetSize(46, 18)
+        box:SetPoint("TOPRIGHT", -24, y)
+        box:SetAutoFocus(false)
+        box:SetMaxLetters(6)
+        box:SetJustifyH("CENTER")
+        box:SetScript("OnEnterPressed", function(self) self:ClearFocus() end)   -- Fokusverlust übernimmt
+        box:SetScript("OnEscapePressed", function(self)
+            self:SetText(string.format("%.2f", db.buyPrice / 100))
+            self:ClearFocus()
+        end)
+        box:SetScript("OnEditFocusLost", function(self)
+            local v = tonumber((self:GetText():gsub(",", ".")))
+            if v and v > 0 then db.buyPrice = math.floor(v * 100 + 0.5) end
+            self:SetText(string.format("%.2f", db.buyPrice / 100))   -- ungültige Eingabe -> alter Wert
+        end)
+        buyLimitBox = box
+        UpdateBuyLimitBox()
+        y = y - 22
+    end
     Gap()
     Header("Heavy Runecloth Bandage", ItemIcon(BANDAGE_ID) or "Interface\\Icons\\INV_Misc_Bandage_12")
     Row("bbags",  "In Taschen")
@@ -956,7 +841,6 @@ SlashCmdList.RUNECLOTHHELPER = function(input)
         if v then
             db.buyPrice = v
             Print("Kaufgrenze: " .. FormatMoney(v, true) .. "/Stk.")
-            if buyBtn and buy.state ~= "searching" then ResetBuy() end
             UpdateBuyLimitBox()
             if hooked and AuctionFrame and AuctionFrame:IsShown() then UpdateBrowse() end
         else
@@ -1075,7 +959,7 @@ SlashCmdList.RUNECLOTHHELPER = function(input)
         DEFAULT_CHAT_FRAME:AddMessage("   /rch verband <silber|auto>  – Wert einer Heavy Runecloth Bandage (jetzt "
             .. (db.bandagePrice and FormatMoney(db.bandagePrice, true) or "Händlerpreis") .. ")")
         DEFAULT_CHAT_FRAME:AddMessage("   /rch stoff <anzahl>  – Runecloth pro Bandage (jetzt " .. db.clothPerBandage .. ")")
-        DEFAULT_CHAT_FRAME:AddMessage("   /rch grenze <silber>  – Kaufgrenze: grün im AH und Such-Button bis zu diesem Preis/Stk (jetzt " .. FormatMoney(db.buyPrice, true) .. ")")
+        DEFAULT_CHAT_FRAME:AddMessage("   /rch grenze <silber>  – Kaufgrenze: bis hier wird im AH grün markiert (jetzt " .. FormatMoney(db.buyPrice, true) .. ")")
         DEFAULT_CHAT_FRAME:AddMessage("   /rch wert <silber>  – Wert/Stk für den Gewinn (jetzt " .. FormatMoney(db.sellPrice, true) .. ")")
         DEFAULT_CHAT_FRAME:AddMessage("   /rch zeit <sek>  – Craftzeit pro Stück (jetzt " .. db.craftTime .. " s)")
         DEFAULT_CHAT_FRAME:AddMessage("   /rch stats  – Einkäufe dieser Session und gesamt")
@@ -1101,15 +985,7 @@ frame:RegisterEvent("MAIL_CLOSED")
 frame:RegisterEvent("MERCHANT_SHOW")
 frame:RegisterEvent("MERCHANT_CLOSED")
 frame:RegisterEvent("GET_ITEM_INFO_RECEIVED")
--- Ereignisse des neuen AH für den Such-Button (pcall: alte Clients kennen sie nicht)
-local BUY_EVENTS = { COMMODITY_SEARCH_RESULTS_UPDATED = true, AUCTION_HOUSE_CLOSED = true }
-for e in pairs(BUY_EVENTS) do pcall(frame.RegisterEvent, frame, e) end
-
-frame:SetScript("OnEvent", function(_, event, arg1, arg2)
-    if BUY_EVENTS[event] then
-        if db then OnBuyEvent(event, arg1) end
-        return
-    end
+frame:SetScript("OnEvent", function(_, event, arg1)
     if event == "ADDON_LOADED" then
         if arg1 == ADDON_NAME then
             RuneclothHelperDB = RuneclothHelperDB or {}
