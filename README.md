@@ -62,6 +62,8 @@ WoW erlaubt Suchen und Kaufen nur nach einem echten Klick oder Tastendruck. Desh
 | `Bestätigen: 86x à 4s 69c = 4g 3s` | kauft |
 | `Weg - neu suchen` / `Teils weg - neu suchen` | Angebote waren schon weg oder der Schnitt liegt jetzt über der Grenze, nächster Klick sucht neu |
 
+**Kaufgrenze einstellen:** Links neben dem Button steht das Feld *Kaufgrenze (Silber)*. Wert eintragen, z. B. `4.75` oder `4,5`, und mit Enter bestätigen. Esc verwirft die Eingabe. Die Grenze wird gespeichert und gilt sofort.
+
 Eigene Auktionen werden nicht mitgekauft. Sucht du Runecloth über das normale AH oder Auctionator, übernimmt der Button die Ergebnisse direkt.
 
 **Tastenbelegung:** *Optionen → Tastenbelegung → AddOns → RuneclothHelper → „Runecloth kaufen (nächster Schritt)“.* Dann reicht eine Taste für alle Schritte.

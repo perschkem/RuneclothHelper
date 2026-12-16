@@ -399,8 +399,15 @@ end
 -- Darum macht jeder Klick genau einen Schritt: Suchen -> Kaufen -> Bestätigen.
 -------------------------------------------------------------------------------
 
-local buyBtn
+local buyBtn, buyLimitBox
 local buy = { state = "idle", qty = 0, since = 0 }
+
+-- Eingabefeld neben dem Button zeigt die Kaufgrenze in Silber (z. B. "4.75")
+local function UpdateBuyLimitBox()
+    if buyLimitBox and not buyLimitBox:HasFocus() then
+        buyLimitBox:SetText(string.format("%.2f", db.buyPrice / 100))
+    end
+end
 local WAITING = { searching = true, pricing = true, buying = true }
 
 local function SetBuyState(state, text)
@@ -511,6 +518,33 @@ local function CreateBuyButton()
         end
     end)
     buyBtn = b
+
+    -- Kaufgrenze direkt am AH einstellbar
+    local box = CreateFrame("EditBox", "RuneclothHelperBuyLimit", AuctionHouseFrame, "InputBoxTemplate")
+    box:SetSize(48, 20)
+    box:SetPoint("RIGHT", b, "LEFT", -10, 0)
+    box:SetAutoFocus(false)
+    box:SetMaxLetters(6)
+    box:SetJustifyH("CENTER")
+    local label = box:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    label:SetPoint("RIGHT", box, "LEFT", -8, 0)
+    label:SetText("Kaufgrenze (Silber):")
+    local function Apply()
+        local v = tonumber((box:GetText():gsub(",", ".")))
+        if v and v > 0 then
+            db.buyPrice = math.floor(v * 100 + 0.5)
+            if buy.state ~= "buying" then ResetBuy() end
+        end
+        box:SetText(string.format("%.2f", db.buyPrice / 100))   -- ungültige Eingabe -> alter Wert
+    end
+    box:SetScript("OnEnterPressed", function(self) self:ClearFocus() end)   -- Fokusverlust übernimmt
+    box:SetScript("OnEscapePressed", function(self)
+        self:SetText(string.format("%.2f", db.buyPrice / 100))
+        self:ClearFocus()
+    end)
+    box:SetScript("OnEditFocusLost", Apply)
+    buyLimitBox = box
+    UpdateBuyLimitBox()
     ResetBuy()
 end
 
@@ -822,6 +856,7 @@ SlashCmdList.RUNECLOTHHELPER = function(input)
             db.buyPrice = v
             Print("Kaufbutton kauft bis " .. FormatMoney(v, true) .. "/Stk.")
             if buyBtn and buy.state ~= "buying" then ResetBuy() end
+            UpdateBuyLimitBox()
         else
             Print("Beispiel: /rch kaufgrenze 4.75  (in Silber)")
         end
