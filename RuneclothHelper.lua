@@ -1,0 +1,720 @@
+-- RuneclothHelper
+-- 1) Markiert Runecloth im Auktionshaus (Browse-Tab), wenn der Sofortkaufpreis pro Stück
+--    unter der eingestellten Grenze liegt (Standard 5s).
+-- 2) Liest "You won an auction for [Runecloth]x86 for 4g 88s 48c" aus dem Chat und
+--    rechnet Preis pro Stück, Craftzeit und erwarteten Gewinn aus.
+-- 3) Fenster mit Session-Einkäufen, Runecloth in Taschen/Briefkasten und
+--    Heavy Runecloth Bandages samt Gesamtwert.
+
+local ADDON_NAME = ...
+local RUNECLOTH_ID = 14047
+local BANDAGE_ID   = 14530   -- Heavy Runecloth Bandage
+
+local defaults = {
+    maxPrice  = 500,  -- Kupfer pro Stück: darunter wird im AH markiert (500 = 5s)
+    sellPrice = 500,  -- Kupfer pro Stück: Wert für die Gewinnberechnung (500 = 5s)
+    craftTime = 1.5,  -- Sekunden pro Stück
+    -- bandagePrice = nil -> Händlerpreis aus dem Spiel
+}
+
+local db                                   -- SavedVariables (RuneclothHelperDB)
+local session = { count = 0, cost = 0 }    -- Käufe seit dem Einloggen
+local pending = {}                         -- Sofortkäufe, die noch auf die Chatmeldung warten
+local UpdateWindow = function() end        -- wird weiter unten gesetzt
+
+local function CharKey()
+    return (UnitName("player") or "?") .. "-" .. (GetRealmName() or "?")
+end
+
+-- Neuere Clients haben die Item-Funktionen unter C_Item; alte globale Versionen
+-- können fehlen oder kaputt sein. Daher: C_Item zuerst, und alles mit pcall absichern.
+local function Safe(fn, ...)
+    if not fn then return end
+    local function unpackOk(ok, ...)
+        if ok then return ... end
+    end
+    return unpackOk(pcall(fn, ...))
+end
+
+local function GetItemInfo(id)
+    return Safe((C_Item and C_Item.GetItemInfo) or _G.GetItemInfo, id)
+end
+
+local function ItemCount(id)
+    return Safe((C_Item and C_Item.GetItemCount) or _G.GetItemCount, id) or 0
+end
+
+local function ItemIcon(id)
+    return Safe((C_Item and C_Item.GetItemIconByID) or _G.GetItemIcon, id)
+end
+
+local function BandagePrice()
+    if db.bandagePrice then return db.bandagePrice end
+    return (select(11, GetItemInfo(BANDAGE_ID)))
+end
+
+-------------------------------------------------------------------------------
+-- Hilfsfunktionen
+-------------------------------------------------------------------------------
+
+local function Print(msg)
+    DEFAULT_CHAT_FRAME:AddMessage("|cff66ccffRuneclothHelper:|r " .. msg)
+end
+
+-- Kupfer -> "4g 88s 48c". colored = farbige g/s/c-Buchstaben.
+local function FormatMoney(copper, colored)
+    local neg = copper < 0
+    copper = math.floor(math.abs(copper) + 0.5)
+    local g = math.floor(copper / 10000)
+    local s = math.floor(copper / 100) % 100
+    local c = copper % 100
+    local G, S, C = "g", "s", "c"
+    if colored then
+        G, S, C = "|cffffd700g|r", "|cffc7c7cfs|r", "|cffeda55fc|r"
+    end
+    local parts = {}
+    if g > 0 then parts[#parts + 1] = g .. G end
+    if s > 0 then parts[#parts + 1] = s .. S end
+    if c > 0 or #parts == 0 then parts[#parts + 1] = c .. C end
+    return (neg and "-" or "") .. table.concat(parts, " ")
+end
+
+-- Sekunden -> "1h 2min 3s"
+local function FormatTime(sec)
+    sec = math.floor(sec + 0.5)
+    local h = math.floor(sec / 3600)
+    local m = math.floor(sec / 60) % 60
+    local s = sec % 60
+    if h > 0 then
+        return string.format("%dh %dmin %ds", h, m, s)
+    elseif m > 0 then
+        return string.format("%dmin %ds", m, s)
+    end
+    return string.format("%ds", s)
+end
+
+-- Farbcodes und Item-Links entfernen: "|cff..|Hitem:..|h[Runecloth]|h|r" -> "[Runecloth]"
+local function StripCodes(s)
+    s = s:gsub("|c%x%x%x%x%x%x%x%x", "")
+    s = s:gsub("|cn[^:]*:", "")
+    s = s:gsub("|r", "")
+    s = s:gsub("|H.-|h(.-)|h", "%1")
+    return s
+end
+
+-- "4g 88s 48c" (oder "4 gold 88 silver 48 copper" oder Münz-Icons) -> Kupfer
+local function ParseMoney(text)
+    text = text:gsub("|T[^|]*GoldIcon[^|]*|t", "g")
+    text = text:gsub("|T[^|]*SilverIcon[^|]*|t", "s")
+    text = text:gsub("|T[^|]*CopperIcon[^|]*|t", "c")
+    local function part(letter)
+        local v = text:match("([%d%.,]+)%s*" .. letter)
+        if v then return tonumber((v:gsub("[%.,]", ""))) end
+    end
+    local g, s, c = part("g"), part("s"), part("c")
+    if not (g or s or c) then return nil end
+    return (g or 0) * 10000 + (s or 0) * 100 + (c or 0)
+end
+
+local function RuneclothName()
+    return (GetItemInfo(RUNECLOTH_ID)) or "Runecloth"
+end
+
+-------------------------------------------------------------------------------
+-- Kauf auswerten
+-------------------------------------------------------------------------------
+
+local function Report(count, price, isTest)
+    local unit    = price / count
+    local craft   = count * db.craftTime
+    local profit  = db.sellPrice * count - price
+    local pColor  = profit >= 0 and "|cff00ff00+" or "|cffff4040"
+    local uColor  = unit < db.maxPrice and "|cff00ff00" or "|cffff4040"   -- rot = über der Grenze
+    local perHour = craft > 0 and profit / (craft / 3600) or 0
+
+    -- Eine Zeile: 5s 68c/Stück, Craftzeit 2min 9s, Gewinn: -58s 48c, -16.3g/h
+    Print(string.format("%s%s%s/Stück|r, Craftzeit %s, Gewinn: %s%s|r, %s%.1fg/h|r",
+        isTest and "|cffaaaaaa[Test]|r " or "",
+        uColor, FormatMoney(unit),
+        FormatTime(craft),
+        pColor, FormatMoney(profit),
+        pColor, perHour / 10000))
+
+    if not isTest then
+        session.count = session.count + count
+        session.cost  = session.cost + price
+        db.total.count = db.total.count + count
+        db.total.cost  = db.total.cost + price
+        -- Gewonnene Auktionen landen im Briefkasten: Schätzung bis zum nächsten Öffnen erhöhen
+        local m = db.mail[CharKey()]
+        if m then m.count = m.count + count
+        else db.mail[CharKey()] = { count = count, time = time() } end
+        UpdateWindow()
+    end
+end
+
+local function TakePending(count)
+    local now = GetTime()
+    for i = #pending, 1, -1 do                       -- alte Einträge (> 5 min) wegwerfen
+        if now - pending[i].time > 300 then table.remove(pending, i) end
+    end
+    for i, p in ipairs(pending) do
+        if not count or p.count == count then
+            return table.remove(pending, i)
+        end
+    end
+end
+
+-- Text vor dem Itemnamen: aus dem Spiel (lokalisiert) und fest auf Englisch
+local WON_PREFIXES = { "You won an auction for " }
+do
+    local p = type(ERR_AUCTION_WON_S) == "string" and ERR_AUCTION_WON_S:match("^(.-)%%s")
+    if p and p ~= "" and p ~= WON_PREFIXES[1] then table.insert(WON_PREFIXES, 1, p) end
+end
+
+-- Liefert den Text ab "You won an auction for ..." (ohne Zeitstempel davor) oder nil
+local function FindWon(plain)
+    for _, prefix in ipairs(WON_PREFIXES) do
+        local s, e = plain:find(prefix, 1, true)
+        if s then return plain:sub(s), plain:sub(e + 1) end
+    end
+end
+
+local lastPriced = -100                      -- GetTime() der letzten vollständigen Kaufzeile
+
+local function OnSystemMessage(msg, isTest)
+    local plain = StripCodes(msg)
+    local _, after = FindWon(plain)
+    if not after then return end
+    local itemName, rest = after:match("^%s*%[(.-)%](.*)$")
+    if not itemName then
+        itemName, rest = after:match("^%s*(.-)%s*([xX]%s*%d+.*)$")
+    end
+    if not itemName then
+        itemName, rest = after:match("^%s*(.-)%s*$"), ""
+    end
+
+    local isRunecloth = msg:find("|Hitem:" .. RUNECLOTH_ID .. ":", 1, true)
+        or itemName == RuneclothName() or itemName == "Runecloth"
+    if not isRunecloth then return end
+
+    local count = tonumber(rest:match("^%s*[xX]%s*(%d+)"))
+    local price = ParseMoney((rest:gsub("^%s*[xX]%s*%d+", "")))
+
+    if count and price then
+        TakePending(count)                           -- passenden Merkeintrag aufräumen
+        lastPriced = GetTime()
+        Report(count, price, isTest)
+        return
+    end
+
+    -- Zeile ohne Menge/Preis: kurz warten, ob noch eine vollständige Zeile kommt
+    -- (z. B. von einem anderen Addon). Sonst Werte vom Sofortkauf nehmen.
+    local t = GetTime()
+    C_Timer.After(1, function()
+        if lastPriced >= t - 1 then return end       -- wurde schon vollständig gezählt
+        local p = TakePending(count)
+        if p then
+            Report(count or p.count, price or p.price, isTest)
+        else
+            Print("Runecloth gekauft, aber Menge/Preis nicht erkannt: " .. after)
+        end
+    end)
+end
+
+-- Chatzeilen kommen über zwei Wege: das Ereignis CHAT_MSG_SYSTEM und direkt in die
+-- Chatfenster (z. B. wenn ein anderes Addon die Zeile schreibt). Dieselbe Zeile kann
+-- dabei mehrfach auftauchen (Ereignis + mehrere Chatfenster). Pro Quelle wird gezählt,
+-- wie oft eine Zeile im selben Moment kam; ausgewertet wird nur, was neu dazukommt.
+local seenTime, seen, handled = -1, {}, {}
+local printing = false
+
+local function OnChatLine(source, text)
+    if printing or type(text) ~= "string" or text:find("RuneclothHelper", 1, true) then return end
+    local plain = StripCodes(text)
+    local key = FindWon(plain)
+    if not key then
+        if db.debug and plain:lower():find("auction", 1, true) then
+            printing = true
+            DEFAULT_CHAT_FRAME:AddMessage("|cff66ccffRuneclothHelper|r |cff808080[debug " .. source .. "]|r "
+                .. text:gsub("|", "||"))
+            printing = false
+        end
+        return
+    end
+    local now = GetTime()
+    if now ~= seenTime then seenTime, seen, handled = now, {}, {} end
+    seen[source] = seen[source] or {}
+    local n = (seen[source][key] or 0) + 1
+    seen[source][key] = n
+    if n > (handled[key] or 0) then
+        handled[key] = n
+        if db.debug then
+            printing = true
+            Print("|cff808080[debug " .. source .. "] erkannt:|r " .. key)
+            printing = false
+        end
+        OnSystemMessage(text)
+    end
+end
+
+local function HookChatFrames()
+    for i = 1, (NUM_CHAT_WINDOWS or 10) do
+        local cf = _G["ChatFrame" .. i]
+        if cf and cf.AddMessage then
+            local source = "ChatFrame" .. i
+            hooksecurefunc(cf, "AddMessage", function(_, text) OnChatLine(source, text) end)
+        end
+    end
+end
+
+-- Sofortkäufe merken (Fallback, falls die Chatmeldung Menge/Preis nicht enthält)
+local function OnPlaceAuctionBid(listType, index, bid)
+    if not GetAuctionItemInfo then return end
+    local name, _, count, _, _, _, _, _, _, buyout, _, _, _, _, _, _, itemId = GetAuctionItemInfo(listType, index)
+    if (itemId == RUNECLOTH_ID or name == RuneclothName()) and buyout and buyout > 0 and bid and bid >= buyout then
+        pending[#pending + 1] = { count = count or 1, price = bid, time = GetTime() }
+    end
+end
+
+-------------------------------------------------------------------------------
+-- Auktionshaus-Markierung (klassisches Blizzard-AH, Browse-Tab)
+-------------------------------------------------------------------------------
+
+local marks = {}
+
+local function GetMark(button)
+    local tex = marks[button]
+    if not tex then
+        tex = button:CreateTexture(nil, "BACKGROUND", nil, 7)
+        tex:SetPoint("TOPLEFT", button, "TOPLEFT", 0, 0)
+        tex:SetPoint("BOTTOMRIGHT", button, "BOTTOMRIGHT", 0, 0)
+        tex:SetColorTexture(0, 1, 0, 0.3)
+        tex:Hide()
+        marks[button] = tex
+    end
+    return tex
+end
+
+local function UpdateBrowse()
+    if not db or not BrowseScrollFrame or not GetAuctionItemInfo then return end
+    local offset = FauxScrollFrame_GetOffset(BrowseScrollFrame)
+    local runeName = RuneclothName()
+    for i = 1, (NUM_BROWSE_TO_DISPLAY or 8) do
+        local button = _G["BrowseButton" .. i]
+        if button then
+            local mark = GetMark(button)
+            mark:Hide()
+            if button:IsShown() then
+                local name, _, count, _, _, _, _, _, _, buyout, _, _, _, _, _, _, itemId =
+                    GetAuctionItemInfo("list", offset + i)
+                if (itemId == RUNECLOTH_ID or name == runeName) and count and count > 0
+                        and buyout and buyout > 0 then
+                    local unit  = buyout / count
+                    local cheap = unit < db.maxPrice
+                    if cheap then mark:Show() end
+                    local nameFS = _G["BrowseButton" .. i .. "Name"]
+                    if nameFS and nameFS:GetText() then
+                        nameFS:SetText(nameFS:GetText() .. "\n"
+                            .. (cheap and "|cff00ff00" or "|cffff6060")
+                            .. FormatMoney(unit) .. "/Stk|r")
+                    end
+                end
+            end
+        end
+    end
+end
+
+local hooked = false
+local function HookAuctionUI()
+    if hooked or not AuctionFrameBrowse_Update then return end
+    hooksecurefunc("AuctionFrameBrowse_Update", UpdateBrowse)
+    hooked = true
+end
+
+-------------------------------------------------------------------------------
+-- Briefkasten zählen (geht nur, solange er offen ist)
+-------------------------------------------------------------------------------
+
+local function ScanMail()
+    if not (GetInboxNumItems and GetInboxItemLink and GetInboxItem) then return end
+    local count = 0
+    for i = 1, (GetInboxNumItems() or 0) do
+        for a = 1, (ATTACHMENTS_MAX_RECEIVE or 16) do
+            local link = GetInboxItemLink(i, a)
+            if link and tonumber(link:match("item:(%d+)")) == RUNECLOTH_ID then
+                count = count + (select(4, GetInboxItem(i, a)) or 1)
+            end
+        end
+    end
+    db.mail[CharKey()] = { count = count, time = time() }
+end
+
+-- Beim Leeren des Briefkastens ändern sich Taschen und Briefkasten nicht gleichzeitig.
+-- Solange noch Änderungen kommen, zeigt das Fenster "öffne Post..." statt springender Zahlen.
+local mailOpen, mailBusy, busyToken = false, false, 0
+local function MarkMailBusy()
+    mailBusy = true
+    busyToken = busyToken + 1
+    local token = busyToken
+    UpdateWindow()
+    C_Timer.After(1.0, function()
+        if token ~= busyToken then return end        -- inzwischen kam noch etwas
+        mailBusy = false
+        UpdateWindow()
+    end)
+end
+
+local function FormatAge(sec)
+    if sec < 60 then return "gerade eben" end
+    if sec < 3600 then return "vor " .. math.floor(sec / 60) .. " min" end
+    if sec < 86400 then return "vor " .. math.floor(sec / 3600) .. " h" end
+    return "vor " .. math.floor(sec / 86400) .. " Tg"
+end
+
+-------------------------------------------------------------------------------
+-- Fenster
+-------------------------------------------------------------------------------
+
+local win
+local rows = {}
+
+local function CreateWindow()
+    local f = CreateFrame("Frame", "RuneclothHelperFrame", UIParent,
+        BackdropTemplateMixin and "BackdropTemplate" or nil)
+    f:SetWidth(260)
+    f:SetFrameStrata("MEDIUM")
+    f:SetBackdrop({
+        bgFile   = "Interface\\DialogFrame\\UI-DialogBox-Background",
+        edgeFile = "Interface\\DialogFrame\\UI-DialogBox-Border",
+        tile = true, tileSize = 32, edgeSize = 32,
+        insets = { left = 11, right = 12, top = 12, bottom = 11 },
+    })
+    f:SetClampedToScreen(true)
+    f:SetMovable(true)
+    f:EnableMouse(true)
+    f:RegisterForDrag("LeftButton")
+    f:SetScript("OnDragStart", f.StartMoving)
+    f:SetScript("OnDragStop", function(self)
+        self:StopMovingOrSizing()
+        local p, _, rp, x, y = self:GetPoint()
+        db.pos = { p, rp, x, y }
+    end)
+    if db.pos then
+        f:SetPoint(db.pos[1], UIParent, db.pos[2], db.pos[3], db.pos[4])
+    else
+        f:SetPoint("CENTER", UIParent, "CENTER", 300, 0)
+    end
+
+    -- Titel im klassischen Dialog-Header
+    local header = f:CreateTexture(nil, "ARTWORK")
+    header:SetTexture("Interface\\DialogFrame\\UI-DialogBox-Header")
+    header:SetSize(250, 64)
+    header:SetPoint("TOP", 0, 12)
+    local title = f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    title:SetPoint("TOP", header, "TOP", 0, -14)
+    title:SetText("Runecloth Helper")
+
+    local close = CreateFrame("Button", nil, f, "UIPanelCloseButton")
+    close:SetPoint("TOPRIGHT", -6, -6)
+    close:SetScript("OnClick", function() f:Hide(); db.shown = false end)
+
+    local y = -30
+    local function Header(text, icon)
+        local tex = f:CreateTexture(nil, "ARTWORK")
+        tex:SetSize(18, 18)
+        tex:SetPoint("TOPLEFT", 20, y)
+        tex:SetTexture(icon)
+        local fs = f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+        fs:SetPoint("LEFT", tex, "RIGHT", 6, 0)
+        fs:SetText(text)
+        y = y - 22
+    end
+    local function Row(key, label)
+        local l = f:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+        l:SetPoint("TOPLEFT", 30, y)
+        l:SetText(label)
+        local v = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        v:SetPoint("TOPRIGHT", -22, y)
+        v:SetJustifyH("RIGHT")
+        rows[key] = v
+        y = y - 15
+    end
+    local function Gap() y = y - 8 end
+
+    Header("Session", "Interface\\Icons\\INV_Misc_Coin_02")
+    Row("count",  "Gekauft")
+    Row("cost",   "Ausgegeben")
+    Row("avg",    "Ø pro Stück")
+    Row("craft",  "Craftzeit")
+    Row("profit", "Erw. Gewinn")
+    Gap()
+    Header("Runecloth", ItemIcon(RUNECLOTH_ID) or "Interface\\Icons\\INV_Fabric_Purple_01")
+    Row("bags",     "In Taschen")
+    Row("mail",     "Im Briefkasten")
+    Row("total",    "Zusammen")
+    Row("allcraft", "Craftzeit (alles)")
+    Gap()
+    Header("Heavy Runecloth Bandage", ItemIcon(BANDAGE_ID) or "Interface\\Icons\\INV_Misc_Bandage_12")
+    Row("bbags",  "In Taschen")
+    Row("bprice", "Preis pro Stück")
+    Row("bvalue", "Gesamtwert")
+    Gap()
+
+    local reset = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
+    reset:SetSize(170, 22)
+    reset:SetPoint("TOP", 0, y)
+    reset:SetText("Session zurücksetzen")
+    reset:SetScript("OnClick", function()
+        session.count, session.cost = 0, 0
+        UpdateWindow()
+    end)
+    y = y - 22
+
+    f:SetHeight(-y + 18)
+    f:SetScript("OnShow", function() UpdateWindow() end)
+    win = f
+end
+
+UpdateWindow = function()
+    if not win or not win:IsShown() then return end
+    local s = session
+    rows.count:SetText(s.count .. " Stk")
+    rows.cost:SetText(FormatMoney(s.cost, true))
+    rows.avg:SetText(s.count > 0 and FormatMoney(s.cost / s.count, true) or "-")
+    rows.craft:SetText(FormatTime(s.count * db.craftTime))
+    local profit = db.sellPrice * s.count - s.cost
+    rows.profit:SetText((profit >= 0 and "|cff00ff00+" or "|cffff4040") .. FormatMoney(profit) .. "|r")
+
+    local bags = ItemCount(RUNECLOTH_ID)
+    local m = db.mail[CharKey()]
+    if mailBusy then
+        local wait = "|cffffd100öffne Post...|r"
+        rows.bags:SetText(wait)
+        rows.mail:SetText(wait)
+        rows.total:SetText("|cffffd100...|r")
+        rows.allcraft:SetText("|cffffd100...|r")
+    else
+        rows.bags:SetText(bags)
+        if m then
+            local age = mailOpen and "offen" or FormatAge(time() - m.time)
+            rows.mail:SetText(m.count .. " |cff808080(" .. age .. ")|r")
+        else
+            rows.mail:SetText("|cff808080Briefkasten öffnen|r")
+        end
+        local total = bags + (m and m.count or 0)
+        rows.total:SetText(total)
+        rows.allcraft:SetText(FormatTime(total * db.craftTime))
+    end
+
+    local bb = ItemCount(BANDAGE_ID)
+    local price = BandagePrice()
+    rows.bbags:SetText(bb)
+    if price then
+        rows.bprice:SetText(FormatMoney(price, true) .. (db.bandagePrice and "" or " |cff808080(Händler)|r"))
+        rows.bvalue:SetText(FormatMoney(bb * price, true))
+    else
+        rows.bprice:SetText("?")
+        rows.bvalue:SetText("?")
+    end
+end
+
+local function ToggleWindow()
+    if not win then CreateWindow() win:Hide() end
+    if win:IsShown() then
+        win:Hide(); db.shown = false
+    else
+        win:Show(); db.shown = true
+    end
+end
+
+-- Mehrere Taschen-Events kurz hintereinander nur einmal auswerten
+local updateQueued = false
+local function QueueUpdate()
+    if updateQueued or not win or not win:IsShown() then return end
+    updateQueued = true
+    C_Timer.After(0.3, function() updateQueued = false; UpdateWindow() end)
+end
+
+-------------------------------------------------------------------------------
+-- Slash-Befehle
+-------------------------------------------------------------------------------
+
+local function ShowStats(label, t)
+    if t.count == 0 then
+        DEFAULT_CHAT_FRAME:AddMessage("   " .. label .. ": noch nichts gekauft")
+        return
+    end
+    local profit = db.sellPrice * t.count - t.cost
+    DEFAULT_CHAT_FRAME:AddMessage(string.format("   %s: %d Stk für %s (Ø %s/Stk), Craftzeit %s, Gewinn %s%s|r",
+        label, t.count, FormatMoney(t.cost, true), FormatMoney(t.cost / t.count, true),
+        FormatTime(t.count * db.craftTime),
+        profit >= 0 and "|cff00ff00+" or "|cffff4040", FormatMoney(profit)))
+end
+
+local function ParseSilver(arg)
+    local v = tonumber((((arg or ""):gsub(",", "."))))
+    return v and math.floor(v * 100 + 0.5)
+end
+
+SLASH_RUNECLOTHHELPER1 = "/rch"
+SLASH_RUNECLOTHHELPER2 = "/runecloth"
+SlashCmdList.RUNECLOTHHELPER = function(input)
+    local cmd, arg = (input or ""):lower():match("^%s*(%S*)%s*(.-)%s*$")
+    if cmd == "" then
+        ToggleWindow()
+    elseif cmd == "verband" then
+        if arg == "auto" then
+            db.bandagePrice = nil
+            Print("Bandage-Wert: Händlerpreis.")
+        else
+            local v = ParseSilver(arg)
+            if v then db.bandagePrice = v; Print("Bandage-Wert: " .. FormatMoney(v, true) .. "/Stk.")
+            else Print("Beispiel: /rch verband 12  (in Silber)  oder  /rch verband auto") end
+        end
+        UpdateWindow()
+    elseif cmd == "grenze" then
+        local v = ParseSilver(arg)
+        if v then db.maxPrice = v; Print("Markiere Runecloth unter " .. FormatMoney(v, true) .. "/Stk.")
+        else Print("Beispiel: /rch grenze 4.5  (in Silber)") end
+        if hooked and AuctionFrame and AuctionFrame:IsShown() then UpdateBrowse() end
+    elseif cmd == "wert" then
+        local v = ParseSilver(arg)
+        if v then db.sellPrice = v; Print("Gewinn wird mit " .. FormatMoney(v, true) .. "/Stk berechnet.")
+        else Print("Beispiel: /rch wert 5  (in Silber)") end
+        UpdateWindow()
+    elseif cmd == "zeit" then
+        local v = tonumber((arg:gsub(",", ".")))
+        if v then db.craftTime = v; Print("Craftzeit: " .. v .. " s pro Stück.")
+        else Print("Beispiel: /rch zeit 1.5  (Sekunden pro Stück)") end
+        UpdateWindow()
+    elseif cmd == "stats" then
+        Print("Statistik")
+        ShowStats("Diese Session", session)
+        ShowStats("Gesamt", db.total)
+    elseif cmd == "reset" then
+        db.total.count, db.total.cost = 0, 0
+        session.count, session.cost = 0, 0
+        Print("Statistik zurückgesetzt.")
+        UpdateWindow()
+    elseif cmd == "test" then
+        OnSystemMessage(WON_PREFIXES[1] .. "|cffffffff|Hitem:14047::::::::60:::::|h[Runecloth]|h|rx86 for 4g 88s 48c", true)
+    elseif cmd == "ah" then
+        -- Diagnose: Wie ist das Auktionshaus in diesem Client aufgebaut?
+        local function say(s) DEFAULT_CHAT_FRAME:AddMessage("   " .. s) end
+        local function yn(v) return v and "|cff00ff00ja|r" or "|cffff4040nein|r" end
+        Print("AH-Diagnose")
+        for _, n in ipairs({ "AuctionFrame", "AuctionHouseFrame", "AuctionFrameBrowse_Update",
+                             "BrowseButton1", "GetAuctionItemInfo", "PlaceAuctionBid", "C_AuctionHouse" }) do
+            say(n .. ": " .. yn(_G[n]))
+        end
+        local numFn  = (C_AddOns and C_AddOns.GetNumAddOns) or GetNumAddOns
+        local infoFn = (C_AddOns and C_AddOns.GetAddOnInfo) or GetAddOnInfo
+        local loadFn = (C_AddOns and C_AddOns.IsAddOnLoaded) or IsAddOnLoaded
+        for _, n in ipairs({ "Blizzard_AuctionUI", "Blizzard_AuctionHouseUI" }) do
+            say(n .. " geladen: " .. yn(Safe(loadFn, n)))
+        end
+        for i = 1, (Safe(numFn) or 0) do
+            local n = Safe(infoFn, i)
+            if n and (n:lower():find("auction") or n:lower():find("ah")) then
+                say("Addon: " .. n .. " (geladen: " .. tostring(Safe(loadFn, n)) .. ")")
+            end
+        end
+        -- Fenster unter dem Mauszeiger samt Eltern (wie /fstack)
+        local f = (GetMouseFoci and GetMouseFoci()[1]) or (GetMouseFocus and GetMouseFocus())
+        if not f or f == WorldFrame then
+            say("|cffffd100Tipp:|r Maus über eine AH-Zeile halten und dann /rch ah eingeben.")
+        end
+        local depth = 0
+        while f and depth < 8 do
+            local name = (f.GetDebugName and f:GetDebugName()) or (f.GetName and f:GetName()) or "?"
+            say(string.rep("  ", depth) .. "|cffffd100" .. tostring(name) .. "|r")
+            if depth == 0 or f.GetElementData then
+                local data = f.GetElementData and Safe(f.GetElementData, f)
+                if type(data) == "table" then
+                    for k, v in pairs(data) do
+                        local vs = type(v) == "table" and "{...}" or tostring(v)
+                        if type(v) == "table" then
+                            local parts = {}
+                            for k2, v2 in pairs(v) do parts[#parts + 1] = tostring(k2) .. "=" .. tostring(v2) end
+                            vs = "{" .. table.concat(parts, ", ") .. "}"
+                        end
+                        say(string.rep("  ", depth) .. "  data." .. tostring(k) .. " = " .. vs:gsub("|", "||"))
+                    end
+                end
+            end
+            f = f.GetParent and f:GetParent()
+            depth = depth + 1
+        end
+    elseif cmd == "debug" then
+        db.debug = not db.debug
+        Print("Debug " .. (db.debug and "AN: Chatzeilen mit \"auction\" werden roh angezeigt." or "AUS."))
+    else
+        Print("Befehle:")
+        DEFAULT_CHAT_FRAME:AddMessage("   /rch  – Fenster ein-/ausblenden")
+        DEFAULT_CHAT_FRAME:AddMessage("   /rch verband <silber|auto>  – Wert einer Heavy Runecloth Bandage (jetzt "
+            .. (db.bandagePrice and FormatMoney(db.bandagePrice, true) or "Händlerpreis") .. ")")
+        DEFAULT_CHAT_FRAME:AddMessage("   /rch grenze <silber>  – AH-Markierung unter diesem Preis/Stk (jetzt " .. FormatMoney(db.maxPrice, true) .. ")")
+        DEFAULT_CHAT_FRAME:AddMessage("   /rch wert <silber>  – Wert/Stk für den Gewinn (jetzt " .. FormatMoney(db.sellPrice, true) .. ")")
+        DEFAULT_CHAT_FRAME:AddMessage("   /rch zeit <sek>  – Craftzeit pro Stück (jetzt " .. db.craftTime .. " s)")
+        DEFAULT_CHAT_FRAME:AddMessage("   /rch stats  – Einkäufe dieser Session und gesamt")
+        DEFAULT_CHAT_FRAME:AddMessage("   /rch reset  – Statistik zurücksetzen")
+        DEFAULT_CHAT_FRAME:AddMessage("   /rch test  – Beispielkauf durchrechnen")
+        DEFAULT_CHAT_FRAME:AddMessage("   /rch debug  – zeigt, welche Auktions-Chatzeilen ankommen")
+    end
+end
+
+-------------------------------------------------------------------------------
+-- Events
+-------------------------------------------------------------------------------
+
+local frame = CreateFrame("Frame")
+frame:RegisterEvent("ADDON_LOADED")
+frame:RegisterEvent("CHAT_MSG_SYSTEM")
+frame:RegisterEvent("PLAYER_LOGIN")
+frame:RegisterEvent("BAG_UPDATE")
+frame:RegisterEvent("MAIL_INBOX_UPDATE")
+frame:RegisterEvent("MAIL_SHOW")
+frame:RegisterEvent("MAIL_CLOSED")
+frame:RegisterEvent("GET_ITEM_INFO_RECEIVED")
+frame:SetScript("OnEvent", function(_, event, arg1)
+    if event == "ADDON_LOADED" then
+        if arg1 == ADDON_NAME then
+            RuneclothHelperDB = RuneclothHelperDB or {}
+            db = RuneclothHelperDB
+            for k, v in pairs(defaults) do
+                if db[k] == nil then db[k] = v end
+            end
+            db.total = db.total or { count = 0, cost = 0 }
+            db.mail  = db.mail or {}
+            if PlaceAuctionBid then hooksecurefunc("PlaceAuctionBid", OnPlaceAuctionBid) end
+            HookAuctionUI()   -- falls das AH-Addon schon geladen ist
+        elseif arg1 == "Blizzard_AuctionUI" then
+            HookAuctionUI()
+        end
+    elseif not db then
+        return
+    elseif event == "PLAYER_LOGIN" then
+        GetItemInfo(BANDAGE_ID)                      -- Händlerpreis vom Server anfordern
+        HookChatFrames()
+        if db.shown ~= false then                    -- beim ersten Mal und wenn es offen war
+            CreateWindow()                           -- neue Frames sind sofort sichtbar
+            UpdateWindow()
+        end
+    elseif event == "CHAT_MSG_SYSTEM" then
+        OnChatLine("event", arg1)
+    elseif event == "MAIL_SHOW" then
+        mailOpen = true
+    elseif event == "MAIL_CLOSED" then
+        mailOpen, mailBusy = false, false
+        busyToken = busyToken + 1
+        UpdateWindow()
+    elseif event == "MAIL_INBOX_UPDATE" then
+        ScanMail()                                   -- Daten sofort merken, Anzeige erst wenn Ruhe ist
+        MarkMailBusy()
+    elseif event == "BAG_UPDATE" and mailOpen then
+        MarkMailBusy()
+    else                                             -- BAG_UPDATE, GET_ITEM_INFO_RECEIVED
+        QueueUpdate()
+    end
+end)
