@@ -478,25 +478,61 @@ local function EvaluateBuyResults()
     end
 end
 
+-- Werte als Text, z. B. "14047, 86" (Tabellen nur als "table")
+local function ArgsText(...)
+    local t = {}
+    for i = 1, select("#", ...) do t[i] = tostring((select(i, ...))) end
+    return table.concat(t, ", ")
+end
+
+-- Führt einen AH-Aufruf aus; bei Fehler steht der Grund im Chat
+local function TryAH(what, fn, ...)
+    if db.debug then Print("|cff808080[kauf]|r " .. what .. " (" .. ArgsText(...) .. ")") end
+    if type(fn) ~= "function" then
+        Print("|cffff4040" .. what .. " gibt es in diesem Client nicht.|r")
+        return false
+    end
+    local ok, err = pcall(fn, ...)
+    if not ok then Print("|cffff4040" .. what .. " fehlgeschlagen:|r " .. tostring(err)) end
+    return ok
+end
+
 local function OnBuyClick()
     local AH = C_AuctionHouse
     if not AH then return end
     if buy.state == "idle" then
         SetBuyState("searching", "Suche...")
         local sorts = { { sortOrder = Enum.AuctionHouseSortOrder.Price, reverseSort = false } }
-        if not pcall(AH.SendSearchQuery, AH.MakeItemKey(RUNECLOTH_ID), sorts, false) then
+        if not TryAH("SendSearchQuery", AH.SendSearchQuery, AH.MakeItemKey(RUNECLOTH_ID), sorts, false) then
             SetBuyState("idle", "Suche ging nicht - nochmal")
         end
     elseif buy.state == "ready" then
         SetBuyState("pricing", "Preis wird geprüft...")
-        if not pcall(AH.StartCommoditiesPurchase, RUNECLOTH_ID, buy.qty) then
+        if not TryAH("StartCommoditiesPurchase", AH.StartCommoditiesPurchase, RUNECLOTH_ID, buy.qty) then
             SetBuyState("idle", "Kauf ging nicht - neu suchen")
         end
     elseif buy.state == "confirm" then
         SetBuyState("buying", "Kaufe...")
-        if not pcall(AH.ConfirmCommoditiesPurchase, RUNECLOTH_ID, buy.qty) then
+        if not TryAH("ConfirmCommoditiesPurchase", AH.ConfirmCommoditiesPurchase, RUNECLOTH_ID, buy.qty) then
             SetBuyState("idle", "Kauf ging nicht - neu suchen")
         end
+    end
+end
+
+-- Debug: alle Auktionshaus-Ereignisse mit Werten in den Chat schreiben
+local eventSpy
+local function SetEventSpy(on)
+    if on and not eventSpy then
+        eventSpy = CreateFrame("Frame")
+        eventSpy:SetScript("OnEvent", function(_, event, ...)
+            if event:find("COMMODIT", 1, true) or event:find("AUCTION", 1, true) then
+                DEFAULT_CHAT_FRAME:AddMessage("|cff66ccffRuneclothHelper|r |cff808080[event] " .. event .. "|r "
+                    .. ArgsText(...))
+            end
+        end)
+    end
+    if eventSpy then
+        if on then eventSpy:RegisterAllEvents() else eventSpy:UnregisterAllEvents() end
     end
 end
 
@@ -541,7 +577,9 @@ local function CreateBuyButton()
     b:SetScript("OnUpdate", function()
         -- Sicherheitsnetz: kommt keine Antwort vom Server, wieder freigeben
         if WAITING[buy.state] and GetTime() - buy.since > 6 then
+            local step = buy.state
             ResetBuy("Keine Antwort - neu suchen")
+            Print("|cffff4040Keine Antwort vom AH beim Schritt \"" .. step .. "\".|r Mit /rch debug siehst du, was ankommt.")
         end
     end)
     buyBtn = b
@@ -997,7 +1035,8 @@ SlashCmdList.RUNECLOTHHELPER = function(input)
         end
     elseif cmd == "debug" then
         db.debug = not db.debug
-        Print("Debug " .. (db.debug and "AN: Chatzeilen mit \"auction\" werden roh angezeigt." or "AUS."))
+        SetEventSpy(db.debug)
+        Print("Debug " .. (db.debug and "AN: Auktions-Chatzeilen, AH-Ereignisse und Kaufschritte werden angezeigt." or "AUS."))
     else
         Print("Befehle:")
         DEFAULT_CHAT_FRAME:AddMessage("   /rch  – Fenster ein-/ausblenden")
@@ -1064,6 +1103,7 @@ frame:SetScript("OnEvent", function(_, event, arg1, arg2)
     elseif event == "PLAYER_LOGIN" then
         GetItemInfo(BANDAGE_ID)                      -- Händlerpreis vom Server anfordern
         HookChatFrames()
+        if db.debug then SetEventSpy(true) end
         if MailFrame then MailFrame:HookScript("OnHide", OnMailClosed) end
         if db.shown ~= false then                    -- beim ersten Mal und wenn es offen war
             CreateWindow()                           -- neue Frames sind sofort sichtbar
