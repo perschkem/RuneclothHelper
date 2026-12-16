@@ -27,7 +27,7 @@ RuneclothHelper: 5s 68c/Stück, Craftzeit 2min 9s, Gewinn: -58s 48c, -16.3g/h
 | **Preis/Stück** | Kaufpreis ÷ Menge. Grün, wenn unter deiner Preisgrenze, sonst rot. |
 | **Craftzeit** | Menge × 1,5 s, angezeigt in h / min / s. |
 | **Gewinn** | (Wert pro Stück × Menge) − Kaufpreis. Grün mit „+“, wenn du Gewinn machst, rot bei Verlust. |
-| **g/h** | Gewinn pro Stunde Craftzeit. |
+| **g/h** | Gewinn pro Stunde Craftzeit. Vorzeichen nur bei Verlust (z. B. `7.2g/h` oder `-16.3g/h`). |
 
 Gekauftes Runecloth wird sofort zum Briefkasten-Bestand dazugezählt, weil es ja per Post kommt.
 
@@ -57,7 +57,7 @@ Während du die Post leerst, steht im Fenster „öffne Post…“, bis sich nic
 Runecloth-Angebote, deren Preis pro Stück innerhalb deiner **Kaufgrenze** liegt (Standard: **4s 75c**), werden grün hinterlegt.
 
 - **Neues Auktionshaus** (WoW Forever): Das Addon durchsucht alle Listen im AH-Fenster und prüft die Daten jeder sichtbaren Zeile. Das gilt für die Suchergebnisse, die Kaufliste und auch für die Listen von **Auctionator**, sofern sie im AH-Fenster liegen.
-- **g/h pro Zeile:** Jede Runecloth-Zeile zeigt außerdem, wie viel Gold pro Stunde Craften du verdienst, wenn du zu diesem Preis kaufst: (Wert pro Stück − Preis) ÷ Craftzeit × 3600. Grün heißt Gewinn, rot Verlust. Bei 5s Wert und 1,5 s Craftzeit sind das für 4s 77c etwa `+5.5g/h`.
+- **g/h pro Zeile:** Jede Runecloth-Zeile zeigt außerdem, wie viel Gold pro Stunde Craften du verdienst, wenn du zu diesem Preis kaufst: (Wert pro Stück − Preis) ÷ Craftzeit × 3600. Die Farbe gilt nur für den Wert: **rot** bis 0 g/h, **orange** bis 2 g/h, **gelb** unter 5 g/h, **grün** ab 5 g/h. Die grüne Markierung der ganzen Zeile gibt es weiterhin nur bis zur Kaufgrenze. Bei 5s Wert und 1,5 s Craftzeit sind das für 4s 77c etwa `+5.5g/h`.
 - **Klassisches Auktionshaus** (Browse-Tab): wird ebenfalls unterstützt. Dort steht zusätzlich der Preis pro Stück unter dem Namen.
 
 ### Kaufgrenze

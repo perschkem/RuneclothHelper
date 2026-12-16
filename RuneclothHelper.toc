@@ -2,7 +2,7 @@
 ## Title: RuneclothHelper
 ## Notes: Markiert billiges Runecloth im AH und rechnet Käufe aus (Preis/Stück, Craftzeit, Gewinn).
 ## Author: Max
-## Version: 1.6.4
+## Version: 1.6.5
 ## SavedVariables: RuneclothHelperDB
 
 RuneclothHelper.lua

@@ -132,16 +132,17 @@ local function Report(count, price, isTest)
     local craft   = count * db.craftTime
     local profit  = db.sellPrice * count - price
     local pColor  = profit >= 0 and "|cff00ff00+" or "|cffff4040"
+    local hColor  = profit >= 0 and "|cff00ff00" or "|cffff4040"           -- g/h: Minus nur wenn negativ
     local uColor  = unit <= db.buyPrice and "|cff00ff00" or "|cffff4040"   -- rot = über der Grenze
     local perHour = craft > 0 and profit / (craft / 3600) or 0
 
-    -- Eine Zeile: 5s 68c/Stück, Craftzeit 2min 9s, Gewinn: -58s 48c, -16.3g/h
+    -- Eine Zeile: 4s 70c/Stück, Craftzeit 2min 9s, Gewinn: +25s 80c, 7.2g/h
     Print(string.format("%s%s%s/Stück|r, Craftzeit %s, Gewinn: %s%s|r, %s%.1fg/h|r",
         isTest and "|cffaaaaaa[Test]|r " or "",
         uColor, FormatMoney(unit),
         FormatTime(craft),
         pColor, FormatMoney(profit),
-        pColor, perHour / 10000))
+        hColor, perHour / 10000))
 
     if not isTest then
         session.count = session.count + count
@@ -390,6 +391,15 @@ local function GetRowDeco(row)
     return d
 end
 
+-- Farbe für den g/h-Wert im AH: bis 0 rot, bis 2 orange, unter 5 gelb, ab 5 grün
+local function GphColor(gph)
+    local r = math.floor(gph * 10 + 0.5) / 10        -- so wie angezeigt (eine Nachkommastelle)
+    if r <= 0 then return "|cffff4040" end
+    if r <= 2 then return "|cffff8000" end
+    if r < 5 then return "|cffffd100" end
+    return "|cff00ff00"
+end
+
 -- Gold pro Stunde Craften, wenn man zu diesem Preis pro Stück kauft
 local function GoldPerHour(unit)
     return (db.sellPrice - unit) / db.craftTime * 3600 / 10000
@@ -408,7 +418,7 @@ local function UpdateModern()
                     d = d or GetRowDeco(row)
                     d.tex:SetShown(unit <= db.buyPrice)         -- grün nur bis zur Kaufgrenze
                     local gph = GoldPerHour(unit)
-                    d.text:SetText(string.format("%s%+.1fg/h|r", gph >= 0 and "|cff00ff00" or "|cffff6060", gph))
+                    d.text:SetText(string.format("%s%+.1fg/h|r", GphColor(gph), gph))   -- nur der Wert farbig
                     d.text:Show()
                 elseif d then
                     d.tex:Hide()
