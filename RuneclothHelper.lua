@@ -69,6 +69,12 @@ local function Safe(fn, ...)
     return unpackOk(pcall(fn, ...))
 end
 
+-- In Schlachtfeldern u. Ä. liefert der Client "geheime" Werte (Chattext, Zauber-IDs).
+-- Addons dürfen sie nicht vergleichen oder durchsuchen, sonst gibt es einen Lua-Fehler.
+local function IsSecret(v)
+    return issecretvalue ~= nil and issecretvalue(v)
+end
+
 -- Neuere Clients haben die Item-Funktionen unter C_Item; die globale Version ist in
 -- WoW Forever kaputt. Daher: C_Item zuerst, alles mit pcall.
 local function GetItemInfo(id)
@@ -336,6 +342,7 @@ local seenTime, seen, handled = -1, {}, {}
 local printing = false
 
 local function OnChatLine(source, text)
+    if IsSecret(text) then return end                -- z. B. im Schlachtfeld: nicht lesbar
     if printing or type(text) ~= "string" or text:find("RuneclothHelper", 1, true) then return end
     local plain = StripCodes(text)
     local key = FindWon(plain)
@@ -466,7 +473,10 @@ end
 -- Werte als Text, z. B. "14047, 86" (Tabellen nur als "table")
 local function ArgsText(...)
     local t = {}
-    for i = 1, select("#", ...) do t[i] = tostring((select(i, ...))) end
+    for i = 1, select("#", ...) do
+        local v = select(i, ...)
+        t[i] = IsSecret(v) and "?" or tostring(v)
+    end
     return table.concat(t, ", ")
 end
 
@@ -712,6 +722,7 @@ local function CheckCrafting()
     local c = crafting
     if not c then return end
     local casting = UnitCastingInfo and Safe(UnitCastingInfo, "player")
+    if IsSecret(casting) then casting = true end     -- geheim heißt: es läuft ein Zauber
     local idle = not casting and GetTime() - c.lastCast > SecondsPerBandage() + 1.5
     if idle or (c.windowClosed or CraftableFromBags() < 1) and not casting then
         EndCrafting()
@@ -1632,7 +1643,7 @@ end
 
 -- Ist dieser Zauber das Craften einer Heavy Runecloth Bandage?
 local function IsBandageCraft(spellID)
-    if not spellID then return false end
+    if IsSecret(spellID) or not spellID then return false end
     if spellID == BANDAGE_SPELL_ID then return true end
     local name = Safe((C_Spell and C_Spell.GetSpellName) or GetSpellInfo, spellID)
     local item = GetItemInfo(BANDAGE_ID)

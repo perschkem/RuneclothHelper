@@ -3,7 +3,7 @@
 ## Notes: Buy cheap runecloth in the AH, craft Heavy Runecloth Bandages, sell them to a vendor.
 ## Notes-deDE: Billiges Runecloth im AH kaufen, zu Heavy Runecloth Bandages craften und beim Händler verkaufen.
 ## Author: Max
-## Version: 1.7.0
+## Version: 1.7.1
 ## SavedVariables: RuneclothHelperDB
 
 Locales.lua
