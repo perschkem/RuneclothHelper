@@ -122,7 +122,7 @@ Alternativ geht auch **Code → Download ZIP**. Dann heißt der Ordner `Runeclot
 | `/rch config` | Einstellungen |
 | `/rch test` | Beispielkauf durchrechnen (zählt nicht in die Statistik) |
 | `/rch ah` | Diagnose zum Auktionshaus: bei offenem AH eingeben, zeigt die gefundenen Listen und ihre Zeilendaten |
-| `/rch debug` | zeigt im Chat, welche Auktionszeilen ankommen und welche erkannt werden |
+| `/rch debug` | zeigt im Chat, welche Auktionszeilen ankommen und welche erkannt werden (nur in Hauptstädten) |
 | `/rch hilfe` | alle Befehle |
 
 ---
@@ -137,5 +137,6 @@ Einstellungen, Statistik (Tage, Sessions, Gesamt), Fensterpositionen und der let
 
 - Texte stehen in `Locales.lua` (Deutsch und Englisch).
 - Kaufzeilen werden sowohl über das Ereignis `CHAT_MSG_SYSTEM` als auch direkt aus den Chatfenstern gelesen, weil in WoW Forever ein anderes Addon die Zeile in den Chat schreiben kann. Doppelte Zeilen, z. B. in mehreren Chatfenstern, werden nur einmal gezählt.
+- Der Chat wird nur in den sechs Hauptstädten gelesen (Stormwind, Ironforge, Darnassus, Orgrimmar, Thunder Bluff, Undercity). Auktionen, deren Gewinn-Meldung woanders ankommt, z. B. unterwegs oder in Gadgetzan, Booty Bay und Everlook, werden nicht gezählt.
 - Gecraftete Bandages zählt das Addon über den erfolgreichen Craft-Zauber. Verkäufe erkennt es daran, dass bei offenem Händler die Zahl der Bandages in den Taschen sinkt.
 - Item-Infos werden über `C_Item` abgefragt und sind abgesichert, weil das alte globale `GetItemInfo` in WoW Forever fehlschlägt.

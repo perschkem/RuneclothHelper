@@ -341,8 +341,25 @@ end
 local seenTime, seen, handled = -1, {}, {}
 local printing = false
 
+-- Der Chat wird nur in Hauptstädten gelesen. Karten-IDs statt Namen, damit es in jeder
+-- Sprache funktioniert.
+local CITY_MAPS = {
+    [1453] = true,   -- Stormwind
+    [1454] = true,   -- Orgrimmar
+    [1455] = true,   -- Ironforge
+    [1456] = true,   -- Thunder Bluff
+    [1457] = true,   -- Darnassus
+    [1458] = true,   -- Undercity
+}
+
+local function InCity()
+    local map = C_Map and Safe(C_Map.GetBestMapForUnit, "player")
+    if IsSecret(map) or not map then return false end
+    return CITY_MAPS[map] == true
+end
+
 local function OnChatLine(source, text)
-    if IsSecret(text) then return end                -- z. B. im Schlachtfeld: nicht lesbar
+    if not InCity() or IsSecret(text) then return end    -- geheim = für Addons nicht lesbar
     if printing or type(text) ~= "string" or text:find("RuneclothHelper", 1, true) then return end
     local plain = StripCodes(text)
     local key = FindWon(plain)

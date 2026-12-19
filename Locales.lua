@@ -144,7 +144,7 @@ ns.locales.de = {
         "/rch config  – Einstellungen",
         "/rch test  – Beispielkauf durchrechnen",
         "/rch ah  – Diagnose zum Auktionshaus",
-        "/rch debug  – zeigt, welche Auktions-Chatzeilen ankommen",
+        "/rch debug  – zeigt, welche Auktions-Chatzeilen ankommen (nur in Hauptstädten)",
     },
 }
 
@@ -280,6 +280,6 @@ ns.locales.en = {
         "/rch config  – settings",
         "/rch test  – run an example purchase",
         "/rch ah  – auction house diagnostics",
-        "/rch debug  – show which auction chat lines arrive",
+        "/rch debug  – show which auction chat lines arrive (capital cities only)",
     },
 }
