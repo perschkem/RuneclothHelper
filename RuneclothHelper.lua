@@ -911,7 +911,7 @@ local function OnValuesChanged()
 end
 
 local function CreateWindow()
-    local f = MakeDialog("RuneclothHelperFrame", 260, "pos", "Runecloth Helper", 300, 0)
+    local f = MakeDialog("RuneclothHelperFrame", 300, "pos", "Runecloth Helper", 300, 0)
     f:SetFrameStrata("MEDIUM")
 
     -- Zahnrad (Einstellungen) und Statistik oben links
@@ -1026,6 +1026,15 @@ end
 
 local WAIT = "|cffffd100...|r"
 
+-- "240 (12 Stapel)", optional mit Zusatz: "240 (12 Stapel, vor 5 min)"
+local STACK_SIZE = 20
+local function CountWithStacks(count, extra)
+    local stacks = math.ceil(count / STACK_SIZE)
+    local text = stacks .. " " .. (stacks == 1 and L.stack or L.stacks)
+    if extra then text = text .. ", " .. extra end
+    return count .. " |cff808080(" .. text .. ")|r"
+end
+
 UpdateWindow = function()
     if not win or not win:IsShown() then return end
     local s = curSession
@@ -1045,10 +1054,10 @@ UpdateWindow = function()
         rows.total:SetText(WAIT)
         rows.allcraft:SetText(WAIT)
     else
-        rows.bags:SetText(bags)
+        rows.bags:SetText(CountWithStacks(bags))
         if m then
             local age = IsMailOpen() and L.mailOpenNow or FormatAge(time() - m.time)
-            rows.mail:SetText(m.count .. " |cff808080(" .. age .. ")|r")
+            rows.mail:SetText(CountWithStacks(m.count, age))
         else
             rows.mail:SetText("|cff808080" .. L.openMailbox .. "|r")
         end
@@ -1059,7 +1068,7 @@ UpdateWindow = function()
 
     local bb = ItemCount(BANDAGE_ID)
     local price = BandagePrice()
-    rows.bbags:SetText(bb)
+    rows.bbags:SetText(CountWithStacks(bb))
     if price then
         rows.bprice:SetText(FormatMoney(price, true) .. (db.bandagePrice and "" or " |cff808080(" .. L.vendor .. ")|r"))
         rows.bvalue:SetText(FormatMoney(bb * price, true))
